@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexFlow Web — Học từ vựng phản xạ & SRS</title>
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="bg-wallpaper-layer"></div>
+  <div id="bg-wallpaper-overlay"></div>
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="assets/icon.png" alt="LexFlow" />
+        <span class="brand-title">LexFlow</span>
+        <span class="brand-tag">Pure Web Local</span>
+        <span id="user-motto-label" class="motto-banner hidden"></span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Điều hướng chính">
+        <button class="nav-tab active" data-tab="learn">📚 Từ vựng</button>
+        <button class="nav-tab" data-tab="quiz">📝 Trắc nghiệm</button>
+        <button id="nav-tab-relations" class="nav-tab" data-tab="relations">🔗 Đồng / Trái nghĩa</button>
+        <button class="nav-tab" data-tab="stats">📊 Thống kê &amp; Log</button>
+      </nav>
+
+      <div class="log-controls">
+        <span id="log-status-pill" class="log-status-pill clean">✅ Log đã sao lưu</span>
+        <button id="btn-save-log" class="btn btn-primary btn-sm" title="Xuất file lịch sử học (.json) về máy để cất vào thư mục">
+          💾 Lưu Log
+        </button>
+        <button id="btn-load-log" class="btn btn-outline btn-sm" title="Khôi phục tiến độ từ file lexflow_log_*.json">
+          📂 Nạp Log
+        </button>
+        <button id="btn-personalize" class="btn btn-outline btn-sm" title="Cá nhân hóa giao diện, hình nền, phông chữ & âm thanh">
+          🎨 Cá nhân hóa
+        </button>
+        <button id="btn-donate-header" class="btn btn-outline btn-sm" title="Ủng hộ tác giả">
+          ☕ Ủng hộ
+        </button>
+        <input id="input-log-file" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ══════════════════════════════════════════════════════ -->
+    <!-- TAB 1: LEARN                                          -->
+    <!-- ══════════════════════════════════════════════════════ -->
+    <section id="tab-learn" class="tab-pane">
+
+      <!-- Vocab SRS Review Strip -->
+      <div class="srs-bar" aria-label="Ôn tập ngắt quãng SRS Từ vựng">
+        <div id="srs-card-30min" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">⏱️ 30 phút</span>
+          <span id="srs-sub-30min" class="srs-card-sub">0 từ</span>
+        </div>
+        <div id="srs-card-1day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">📅 1 ngày</span>
+          <span id="srs-sub-1day" class="srs-card-sub">0 từ</span>
+        </div>
+        <div id="srs-card-3day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">📆 3 ngày</span>
+          <span id="srs-sub-3day" class="srs-card-sub">0 từ</span>
+        </div>
+        <div id="srs-card-7day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">🗓️ 7 ngày</span>
+          <span id="srs-sub-7day" class="srs-card-sub">0 từ</span>
+        </div>
+        <div id="srs-card-mistake" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">⚠️ Mistakes</span>
+          <span id="srs-sub-mistake" class="srs-card-sub">0 từ sai</span>
+        </div>
+      </div>
+
+      <!-- Deck Bar -->
+      <div class="deck-bar">
+        <div class="deck-meta">
+          <select id="deck-select" class="select-input" aria-label="Chọn bộ từ"></select>
+          <span id="deck-prog-pill" class="deck-stat-pill">0/0 từ</span>
+          <span id="deck-today-pill" class="deck-stat-pill today">🎯 Hôm nay: 0/15</span>
+        </div>
+        <div class="deck-actions">
+          <button id="btn-open-vocab-file" class="btn btn-outline btn-sm">📂 Mở File (.csv/.xlsx/.apkg)</button>
+          <input id="input-vocab-file" type="file" accept=".csv,.xlsx,.xls,.apkg,.txt,.tsv" class="hidden" />
+          <button id="btn-toggle-vocab-editor" class="btn btn-outline btn-sm">✏️ Thêm / Tạo file từ</button>
+          <button id="btn-deck-limit" class="btn btn-outline btn-sm">⚙️ 15 từ/ngày</button>
+          <button id="btn-deck-review" class="btn btn-outline btn-sm">🔁 Ôn từ đã học</button>
+          <button id="btn-deck-extra" class="btn btn-primary btn-sm">➕ Học tiếp</button>
+          <button id="btn-deck-reset" class="btn btn-outline btn-sm">🔄 Đặt lại</button>
+        </div>
+      </div>
+
+      <!-- Inline Vocab Editor Drawer (toggled by ✏️ Thêm / Tạo file từ) -->
+      <div id="vocab-editor-drawer" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>✏️ Tạo file mới &amp; Thêm từ vựng trực tiếp</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="vocab-deck-select" class="select-input"></select>
+              <button id="btn-ve-new-deck" class="btn btn-primary btn-sm">📄 Tạo file từ mới</button>
+              <button id="btn-ve-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
+              <button id="btn-close-vocab-editor" class="btn btn-outline btn-sm">↩️ Quay lại học</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field-group">
+              <label for="ve-word">Từ tiếng Anh *</label>
+              <input id="ve-word" type="text" class="text-input" placeholder="ví dụ: resilient" />
+            </div>
+            <div class="field-group">
+              <label for="ve-type">Từ loại (n, v, adj...)</label>
+              <input id="ve-type" type="text" class="text-input" placeholder="adj" />
+            </div>
+            <div class="field-group">
+              <label for="ve-meaning">Nghĩa tiếng Việt *</label>
+              <input id="ve-meaning" type="text" class="text-input" placeholder="kiên cường, mau hồi phục" />
+            </div>
+            <div class="field-group">
+              <label for="ve-example">Câu ví dụ (English)</label>
+              <input id="ve-example" type="text" class="text-input" placeholder="She is very resilient." />
+            </div>
+            <div class="field-group">
+              <label for="ve-ex-vi">Dịch câu ví dụ</label>
+              <input id="ve-ex-vi" type="text" class="text-input" placeholder="Cô ấy rất kiên cường." />
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+            <button id="btn-ve-save" class="btn btn-primary">💾 Lưu từ vào file (Enter ở ô cuối)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span id="vocab-count-label">Danh sách từ trong file</span>
+            <input id="vocab-search-input" type="text" class="text-input" placeholder="🔍 Tìm từ hoặc nghĩa..." style="min-width:240px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Word</th>
+                  <th>Type</th>
+                  <th>Meaning</th>
+                  <th>Example</th>
+                  <th>Translate Example</th>
+                  <th style="width:44px;"></th>
+                </tr>
+              </thead>
+              <tbody id="vocab-preview-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vocab Study Area -->
+      <div id="learn-study-wrap">
+
+      <!-- Reflex Stepper -->
+      <div class="stepper">
+        <div class="step-badges">
+          <span id="step-badge-1" class="step-badge active">1. Flashcard</span>
+          <span class="step-arrow">➔</span>
+          <span id="step-badge-2" class="step-badge">2. Trắc nghiệm</span>
+          <span class="step-arrow">➔</span>
+          <span id="step-badge-3" class="step-badge">3. Gõ phản xạ</span>
+        </div>
+        <div id="session-stats-line" class="session-stats-line">✅ 0  ❌ 0  |  🎯 0%  |  🔥 0</div>
+      </div>
+
+      <!-- Progress -->
+      <div class="progress-track">
+        <div id="learn-progress-fill" class="progress-fill"></div>
+      </div>
+      <div class="progress-sub">
+        <span id="session-source-badge">Chưa có phiên học</span>
+        <span id="learn-remain-label">0/0 từ</span>
+      </div>
+
+      <!-- Main Study Panel -->
+      <div class="study-panel">
+        <div id="direction-banner" class="direction-banner">Sẵn sàng học từ vựng</div>
+
+        <!-- Empty State -->
+        <div id="learn-empty-view" class="completion-card">
+          <p style="color:#94a3b8;">Kéo &amp; thả file <strong>.csv / .xlsx / .apkg</strong> hoặc file <strong>lexflow_log_*.json</strong> vào đây để bắt đầu.</p>
+        </div>
+
+        <!-- Step 1: 3D Flashcard -->
+        <div id="flashcard-view" class="hidden" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+          <div class="flashcard-scene">
+            <div id="flashcard-el" class="flashcard">
+              <div class="fc-face fc-front">
+                <span class="fc-tag">🎴 Mặt trước • Bấm Space hoặc Click để lật</span>
+                <div id="fc-word" class="fc-word">word</div>
+                <div id="fc-pos" class="fc-pos">(n)</div>
+                <button id="btn-speak-front" type="button" class="speak-btn" title="Phát âm (phím R)">🔊 Phát âm [R]</button>
+              </div>
+              <div class="fc-face fc-back">
+                <span class="fc-tag">✨ Mặt sau • Nghĩa &amp; Câu ví dụ</span>
+                <div id="fc-meaning" class="fc-meaning">nghĩa tiếng Việt</div>
+                <div id="fc-example" class="fc-example"></div>
+                <div id="fc-example-vi" class="fc-example-vi"></div>
+                <button id="btn-speak-back" type="button" class="speak-btn">🔊 Nghe câu ví dụ</button>
+              </div>
+            </div>
+          </div>
+          <button id="btn-fc-action" class="btn btn-primary btn-lg">🔄 Lật thẻ xem nghĩa (Space)</button>
+        </div>
+
+        <!-- Step 2: Multiple Choice -->
+        <div id="mc-view" class="hidden" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+          <div id="mc-prompt-word" class="prompt-word">word</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+            <span id="mc-prompt-pos" class="prompt-pos" style="margin:0;"></span>
+            <button id="btn-speak-mc" type="button" class="speak-btn">🔊 Phát âm [R]</button>
+          </div>
+          <div id="mc-grid" class="mc-grid"></div>
+        </div>
+
+        <!-- Step 3: Typing English -->
+        <div id="typing-view" class="hidden" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+          <div id="typing-prompt-word" class="prompt-word">nghĩa tiếng Việt</div>
+          <div id="typing-prompt-pos" class="prompt-pos">(n)</div>
+          <form id="typing-form" class="typing-box">
+            <input id="typing-input" type="text" class="typing-input" placeholder="Gõ từ tiếng Anh rồi nhấn Enter..." autocomplete="off" spellcheck="false" />
+            <button type="submit" class="btn btn-primary">Kiểm tra (Enter)</button>
+          </form>
+        </div>
+
+        <!-- Completion View -->
+        <div id="completion-view" class="completion-card hidden">
+          <div class="completion-metrics">
+            <div class="metric-box">
+              <div id="comp-correct" class="metric-val" style="color:#4ade80;">0</div>
+              <div class="metric-lbl">Đúng</div>
+            </div>
+            <div class="metric-box">
+              <div id="comp-wrong" class="metric-val" style="color:#f87171;">0</div>
+              <div class="metric-lbl">Sai</div>
+            </div>
+            <div class="metric-box">
+              <div id="comp-acc" class="metric-val" style="color:#60a5fa;">0%</div>
+              <div class="metric-lbl">Chính xác</div>
+            </div>
+          </div>
+          <p id="comp-summary-text" style="color:#cbd5e1;font-size:0.92rem;white-space:pre-line;"></p>
+          <div id="completion-actions" class="completion-actions"></div>
+        </div>
+
+        <div id="feedback-line" class="feedback-line"></div>
+        <div id="example-note" class="example-note"></div>
+      </div>
+      </div><!-- end #learn-study-wrap -->
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════ -->
+    <!-- TAB 2: QUIZ                                           -->
+    <!-- ══════════════════════════════════════════════════════ -->
+    <section id="tab-quiz" class="tab-pane hidden">
+      <div id="quiz-setup-area" class="card">
+        <div class="card-title">
+          <span>📝 Luyện thi Trắc nghiệm (A / B / C / D)</span>
+          <span id="quiz-file-label" style="font-size:0.85rem;color:#94a3b8;">Chưa nạp file câu hỏi</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <button id="btn-quiz-load" class="btn btn-primary">📂 Chọn 1 hoặc nhiều file (.csv/.xlsx)</button>
+          <input id="input-quiz-file" type="file" accept=".csv,.xlsx,.xls,.tsv" multiple class="hidden" />
+          <button id="btn-toggle-quiz-editor" class="btn btn-outline">➕ Thêm / Tạo file câu hỏi</button>
+          <button id="btn-quiz-mistakes" class="btn btn-outline" disabled>⚠️ Câu sai (0)</button>
+        </div>
+
+        <div id="quiz-deck-list" class="quiz-deck-list hidden"></div>
+
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Số câu muốn làm: <strong id="quiz-num-val">10</strong></label>
+            <input id="quiz-num-slider" type="range" min="1" max="50" value="10" />
+          </div>
+          <div class="field-group">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="quiz-timer-check" type="checkbox" /> Bật đồng hồ đếm ngược mỗi câu (giây)
+            </label>
+            <input id="quiz-timer-secs" type="number" class="text-input" min="3" max="120" value="15" />
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button id="btn-quiz-start" class="btn btn-success btn-lg" disabled>▶ Bắt đầu làm bài</button>
+        </div>
+      </div>
+
+      <!-- Inline Quiz Editor Drawer -->
+      <div id="quiz-editor-drawer" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>➕ Tạo file mới &amp; Thêm câu hỏi trực tiếp</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="qa-deck-select" class="select-input"></select>
+              <button id="btn-qa-new-deck" class="btn btn-primary btn-sm">📄 Tạo file đề mới</button>
+              <button id="btn-qa-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
+              <button id="btn-qa-use" class="btn btn-outline btn-sm">↩️ Quay lại làm bài</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field-group" style="grid-column:1 / -1;">
+              <label for="qa-question">Câu hỏi *</label>
+              <input id="qa-question" type="text" class="text-input" placeholder="Nhập nội dung câu hỏi..." />
+            </div>
+            <div class="field-group">
+              <label for="qa-answer">Đáp án đúng (A/B/C/D) *</label>
+              <select id="qa-answer" class="select-input">
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="qa-a">Lựa chọn A *</label>
+              <input id="qa-a" type="text" class="text-input" />
+            </div>
+            <div class="field-group">
+              <label for="qa-b">Lựa chọn B *</label>
+              <input id="qa-b" type="text" class="text-input" />
+            </div>
+            <div class="field-group">
+              <label for="qa-c">Lựa chọn C *</label>
+              <input id="qa-c" type="text" class="text-input" />
+            </div>
+            <div class="field-group">
+              <label for="qa-d">Lựa chọn D *</label>
+              <input id="qa-d" type="text" class="text-input" />
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+            <button id="btn-qa-save" class="btn btn-primary">💾 Lưu câu hỏi vào file</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Danh sách câu hỏi trong file đang chọn</span>
+            <span id="qa-count-label" style="font-size:0.85rem;color:#94a3b8;">0 câu hỏi</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Ans</th>
+                  <th>A</th>
+                  <th>B</th>
+                  <th>C</th>
+                  <th>D</th>
+                  <th style="width:44px;"></th>
+                </tr>
+              </thead>
+              <tbody id="qa-preview-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="quiz-play-area" class="study-panel hidden">
+        <div style="width:100%;max-width:680px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span id="quiz-remain-label" style="font-size:0.85rem;color:#94a3b8;">1 / 10</span>
+          <button id="btn-quiz-stop" class="btn btn-outline btn-sm">⏭ Kết thúc sớm</button>
+        </div>
+        <div class="progress-track" style="max-width:680px;margin-bottom:12px;">
+          <div id="quiz-progress-fill" class="progress-fill"></div>
+        </div>
+
+        <div id="quiz-timer-row" class="timer-row hidden">
+          <span id="quiz-timer-label" style="font-weight:700;min-width:52px;">⏱ 15s</span>
+          <div class="progress-track" style="margin:0;flex:1;">
+            <div id="quiz-timer-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="quiz-q-text" class="prompt-word" style="font-size:1.35rem;max-width:680px;margin:10px 0 18px;"></div>
+        <div id="quiz-choices-grid" class="mc-grid"></div>
+        <div id="quiz-result-line" class="feedback-line"></div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════ -->
+    <!-- TAB 3B: SYNONYMS & ANTONYMS                           -->
+    <!-- ══════════════════════════════════════════════════════ -->
+    <section id="tab-relations" class="tab-pane hidden">
+
+      <!-- Separate SRS Strip for Synonyms / Antonyms -->
+      <div class="srs-bar" aria-label="Ôn tập ngắt quãng SRS Đồng / Trái nghĩa">
+        <div id="rel-srs-card-30min" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">⏱️ 30 phút</span>
+          <span id="rel-srs-sub-30min" class="srs-card-sub">0 câu</span>
+        </div>
+        <div id="rel-srs-card-1day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">📅 1 ngày</span>
+          <span id="rel-srs-sub-1day" class="srs-card-sub">0 câu</span>
+        </div>
+        <div id="rel-srs-card-3day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">📆 3 ngày</span>
+          <span id="rel-srs-sub-3day" class="srs-card-sub">0 câu</span>
+        </div>
+        <div id="rel-srs-card-7day" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">🗓️ 7 ngày</span>
+          <span id="rel-srs-sub-7day" class="srs-card-sub">0 câu</span>
+        </div>
+        <div id="rel-srs-card-mistake" class="srs-card" role="button" tabindex="0">
+          <span class="srs-card-title">⚠️ Mistakes riêng</span>
+          <span id="rel-srs-sub-mistake" class="srs-card-sub">0 câu sai</span>
+        </div>
+      </div>
+
+      <!-- Daily Pacing & Progress Bar for Synonyms / Antonyms -->
+      <div class="deck-bar">
+        <div class="deck-meta">
+          <span id="rel-bar-title" class="deck-name">🟢 Đồng nghĩa (Synonyms)</span>
+          <span id="rel-prog-pill" class="deck-stat-pill">Tiến độ: 0/0 câu (0%)</span>
+          <span id="rel-today-pill" class="deck-stat-pill today">🎯 Hôm nay: 0/15</span>
+        </div>
+        <div class="deck-actions">
+          <button id="btn-rel-limit" class="btn btn-outline btn-sm">⚙️ 15 câu/ngày</button>
+          <button id="btn-rel-review" class="btn btn-outline btn-sm" disabled>🔁 Ôn đã học</button>
+          <button id="btn-rel-extra" class="btn btn-primary btn-sm" disabled>➕ Học tiếp</button>
+          <button id="btn-rel-reset" class="btn btn-outline btn-sm">🔄 Đặt lại</button>
+        </div>
+      </div>
+
+      <div id="rel-setup-area" class="card">
+        <div class="card-title">
+          <span>🔗 Luyện Từ Đồng Nghĩa &amp; Trái Nghĩa (.csv / .xlsx)</span>
+          <span id="rel-file-label" style="font-size:0.85rem;color:var(--text-muted);">Chưa nạp file</span>
+        </div>
+
+        <div class="rel-mode-switch">
+          <button type="button" id="btn-rel-mode-syn" class="rel-mode-btn active-syn">
+            <span>🟢 Đồng nghĩa (Synonyms)</span>
+            <small>Mỗi từ trên cùng 1 dòng đều được hỏi 1 lần</small>
+          </button>
+          <button type="button" id="btn-rel-mode-ant" class="rel-mode-btn">
+            <span>🔴 Trái nghĩa (Antonyms)</span>
+            <small>Mỗi từ ngoài cột 1 đều được hỏi; nhiễu lấy từ cột 1</small>
+          </button>
+        </div>
+
+        <!-- Mid-Session Resume Banner -->
+        <div id="rel-resume-banner" class="rel-guide-box hidden" style="border-color:var(--amber);background:var(--amber-soft);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+          <span id="rel-resume-text" style="color:var(--text);font-weight:600;">⏯️ Có phiên học dở</span>
+          <div style="display:flex;gap:8px;">
+            <button id="btn-rel-resume" type="button" class="btn btn-amber btn-sm">▶ Tiếp tục học dở</button>
+            <button id="btn-rel-discard" type="button" class="btn btn-outline btn-sm">✕ Bỏ phiên dở</button>
+          </div>
+        </div>
+
+        <div id="rel-guide-box" class="rel-guide-box"></div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <button id="btn-rel-load" class="btn btn-primary">📂 Chọn file Đồng nghĩa (.csv/.xlsx)</button>
+          <input id="input-rel-file" type="file" accept=".csv,.xlsx,.xls,.tsv" multiple class="hidden" />
+          <button id="btn-toggle-rel-editor" class="btn btn-outline">✏️ Thêm / Tạo file</button>
+          <button id="btn-rel-sample" class="btn btn-outline">📥 Tải file mẫu (.csv)</button>
+        </div>
+
+        <div id="rel-deck-list" class="quiz-deck-list hidden"></div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:8px;">
+          <span id="rel-daily-info" style="font-size:0.86rem;color:var(--text-muted);">Nạp file để bắt đầu học theo mục tiêu ngày</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btn-rel-start" class="btn btn-success btn-lg" disabled>▶ Học theo chỉ tiêu hôm nay</button>
+            <button id="btn-rel-cram" class="btn btn-outline" disabled title="Luyện tất cả câu không giới hạn ngày">⚡ Luyện tất cả</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inline Relation Editor Drawer (Create file / Add row directly) -->
+      <div id="rel-editor-drawer" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span id="re-editor-title">✏️ Tạo file &amp; Thêm dòng Đồng nghĩa</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="re-deck-select" class="select-input"></select>
+              <button id="btn-re-new-deck" class="btn btn-primary btn-sm">📄 Tạo file mới</button>
+              <button id="btn-re-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
+              <button id="btn-close-rel-editor" class="btn btn-outline btn-sm">↩️ Quay lại luyện tập</button>
+            </div>
+          </div>
+
+          <div id="re-syn-form" class="form-grid">
+            <div class="field-group" style="grid-column:1 / -1;">
+              <label for="re-syn-words">Các từ đồng nghĩa trên cùng 1 dòng (ngăn cách bằng dấu phẩy `,`) *</label>
+              <input id="re-syn-words" type="text" class="text-input" placeholder="ví dụ: happy, joyful, cheerful, glad" />
+            </div>
+          </div>
+
+          <div id="re-ant-form" class="form-grid hidden">
+            <div class="field-group">
+              <label for="re-ant-base">Từ gốc (Cột 1) *</label>
+              <input id="re-ant-base" type="text" class="text-input" placeholder="ví dụ: hot" />
+            </div>
+            <div class="field-group" style="grid-column:span 2;">
+              <label for="re-ant-others">Các từ trái nghĩa (Cột 2+, ngăn cách bằng dấu phẩy `,`) *</label>
+              <input id="re-ant-others" type="text" class="text-input" placeholder="ví dụ: cold, freezing, chilly" />
+            </div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+            <button id="btn-re-save" class="btn btn-primary">💾 Thêm vào file (Enter)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Danh sách dòng trong file đang chọn</span>
+            <span id="re-count-label" style="font-size:0.85rem;color:var(--text-muted);">0 dòng</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr id="re-table-head"></tr>
+              </thead>
+              <tbody id="re-preview-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="rel-play-area" class="study-panel hidden">
+        <div style="width:100%;max-width:680px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span id="rel-remain-label" style="font-size:0.85rem;color:var(--text-muted);">1 / 10</span>
+          <span id="rel-score-label" style="font-size:0.85rem;font-weight:700;">✅ 0 · ❌ 0</span>
+          <button id="btn-rel-stop" class="btn btn-outline btn-sm">⏸️ Tạm dừng &amp; lưu tiến độ</button>
+        </div>
+        <div class="progress-track" style="max-width:680px;margin-bottom:14px;">
+          <div id="rel-progress-fill" class="progress-fill"></div>
+        </div>
+
+        <span id="rel-mode-tag" class="rel-tag syn">🟢 Tìm từ ĐỒNG NGHĨA với:</span>
+        <div id="rel-q-word" class="prompt-word">word</div>
+        <button id="btn-rel-speak" type="button" class="speak-btn" style="margin-bottom:16px;">🔊 Phát âm [R]</button>
+        <div id="rel-choices-grid" class="mc-grid"></div>
+        <div id="rel-result-line" class="feedback-line"></div>
+        <div id="rel-group-note" class="example-note"></div>
+      </div>
+
+      <div id="rel-completion-area" class="study-panel hidden">
+        <div class="completion-card">
+          <div class="direction-banner" style="margin-bottom:4px;">🎉 Hoàn thành phiên Đồng / Trái nghĩa!</div>
+          <div class="completion-metrics">
+            <div class="metric-box">
+              <div id="rel-comp-correct" class="metric-val" style="color:#4ade80;">0</div>
+              <div class="metric-lbl">Đúng</div>
+            </div>
+            <div class="metric-box">
+              <div id="rel-comp-wrong" class="metric-val" style="color:#f87171;">0</div>
+              <div class="metric-lbl">Sai</div>
+            </div>
+            <div class="metric-box">
+              <div id="rel-comp-acc" class="metric-val" style="color:#60a5fa;">0%</div>
+              <div class="metric-lbl">Chính xác</div>
+            </div>
+          </div>
+          <p id="rel-comp-summary" style="color:var(--text-muted);font-size:0.9rem;white-space:pre-line;"></p>
+          <div id="rel-comp-actions" class="completion-actions"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════ -->
+    <!-- TAB 4: STATS & STUDY LOGS                             -->
+    <!-- ══════════════════════════════════════════════════════ -->
+    <section id="tab-stats" class="tab-pane hidden">
+      <div class="completion-metrics" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px;">
+        <div class="metric-box">
+          <div id="stat-learned-total" class="metric-val" style="color:#60a5fa;">0</div>
+          <div class="metric-lbl">Từ đã học trong bộ</div>
+        </div>
+        <div class="metric-box">
+          <div id="stat-srs-total" class="metric-val" style="color:#fbbf24;">0</div>
+          <div class="metric-lbl">Từ đang trong vòng SRS</div>
+        </div>
+        <div class="metric-box">
+          <div id="stat-correct-total" class="metric-val" style="color:#4ade80;">0</div>
+          <div class="metric-lbl">Tổng lượt trả lời đúng</div>
+        </div>
+        <div class="metric-box">
+          <div id="stat-acc-total" class="metric-val" style="color:#c084fc;">0%</div>
+          <div class="metric-lbl">Độ chính xác tích lũy</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📊 Thống kê 7 ngày gần nhất (Xanh: Đúng · Đỏ: Sai)</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btn-stats-save-log" class="btn btn-primary btn-sm">💾 Xuất file Log (.json)</button>
+            <button id="btn-stats-export-srs" class="btn btn-outline btn-sm">📥 Xuất từ SRS (.csv)</button>
+          </div>
+        </div>
+        <div id="weekly-chart" class="chart-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📜 Nhật ký học tập chi tiết (Bao gồm lịch sử đã chuyển từ bản cũ)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Phiên học / Chế độ</th>
+                <th>Từ mới</th>
+                <th>Kết quả</th>
+                <th>Từ vựng tiêu biểu</th>
+              </tr>
+            </thead>
+            <tbody id="logs-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── Author & Support Footer ────────────────────────────── -->
+  <footer class="app-footer">
+    <span>Cre: <strong>Nguyễn Lê Anh Tuấn</strong> &nbsp;|&nbsp; MOMO: <code>0835787489</code> &nbsp;|&nbsp; MBbank: <code>240120076868</code></span>
+    <button id="btn-donate-footer" class="btn btn-outline btn-sm">☕ Ủng hộ tác giả</button>
+  </footer>
+
+  <!-- ── Modal ──────────────────────────────────────────────── -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Thông báo</h2>
+        <button id="modal-close" class="modal-close" aria-label="Đóng">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-actions" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <!-- ── Drag & Drop Overlay ────────────────────────────────── -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-inner">
+      📂 Thả tệp vào đây để nạp!<br />
+      <span style="font-size:0.92rem;font-weight:500;color:#cbd5e1;">
+        Hỗ trợ bộ từ (.csv, .xlsx, .apkg) hoặc file sao lưu (.json)
+      </span>
+    </div>
+  </div>
+
+  <!-- ── Toast Stack ────────────────────────────────────────── -->
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <!-- ── Offline Libraries + Seed Data + App Scripts ────────── -->
+  <script src="libs/jszip.min.js"></script>
+  <script src="libs/fzstd.min.js"></script>
+  <script src="libs/sql-asm.js"></script>
+  <script src="libs/xlsx.full.min.js"></script>
+  <script src="data/initial_state.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/parsers.js"></script>
+  <script src="js/srs.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

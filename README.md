@@ -1,196 +1,138 @@
 <div align="center">
 
-# ⚡ LexFlow
+# ⚡ LexFlow Web
 
-**A modern vocabulary learning & quiz practice application built with Python**
+**Ứng dụng học từ vựng phản xạ 3 bước, ôn tập ngắt quãng SRS, trắc nghiệm A/B/C/D và luyện đồng/trái nghĩa — 100% Thuần Web Offline.**
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python)
-![CustomTkinter](https://img.shields.io/badge/CustomTkinter-latest-green?style=flat-square)
-![Pandas](https://img.shields.io/badge/Pandas-latest-orange?style=flat-square)
+![HTML5](https://img.shields.io/badge/HTML5-CSS3-orange?style=flat-square)
+![Vanilla JS](https://img.shields.io/badge/JavaScript-100%25%20Pure-yellow?style=flat-square)
+![Offline](https://img.shields.io/badge/Offline-Zero%20Backend-brightgreen?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-purple?style=flat-square)
 
-*Chúc mọi người học tốt 🚀 — by Nguyễn Lê Anh Tuấn*
+*Chúc mọi người học tốt 🚀 — Tác giả: Nguyễn Lê Anh Tuấn*
 
 </div>
 
 ---
 
-## 📖 Overview
+## ✨ Điểm nổi bật
 
-**LexFlow** is a desktop application designed to help users learn English vocabulary and practice multiple-choice quizzes — built with a clean, modern dark-mode interface powered by [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter).
-
-Whether you're studying for an exam or building your own question sets, LexFlow keeps everything organized in simple `.csv` / `.xlsx` files that you fully control.
-
----
-
-## ✨ Features
-
-### 📚 Vocabulary Learning
-- Load vocabulary from `.csv` or `.xlsx` files
-- Three learning modes: **Random**, **English → Vietnamese**, **Vietnamese → English**
-- Two quiz styles: **Typing** and **Multiple Choice**
-- Streak counter, accuracy tracking, and session summary
-- Wrong answers automatically saved to `mistake.csv` for targeted review
-
-### ⏰ Spaced Repetition System (SRS)
-- Learned words are automatically queued for review at: **30 min → 1 day → 3 days → 7 days**
-- On app startup, a popup reminds you when reviews are due
-- Correct reviews advance to the next stage; wrong answers stay and repeat
-- After completing all 7-day reviews, the cycle restarts from 30 min
-
-### 📝 Multiple-Choice Quiz
-- Load quiz questions from `.csv` or `.xlsx` files
-- Select the number of questions via a slider (up to 150)
-- Optional **countdown timer** per question (customizable seconds)
-- Answer options (A/B/C/D) keep their labels but **shuffle content** each round
-- Wrong answers saved to `quiz_mistakes.csv`; correct answers in mistake mode remove the entry
-
-### ✏️ Add Vocabulary
-- Create a new `.csv` file or append to an existing one
-- 5 input fields: **Word · Type · Meaning · Example · Translated Example**
-- Press `Enter` / `Tab` to jump between fields; last field auto-saves
-- Duplicate detection before saving
-- Live preview table shows all words in the loaded file
-
-### ➕ Add Quiz Questions
-- Create a new quiz file or open an existing one
-- 6 input fields: **Question · Answer (A/B/C/D) · A · B · C · D**
-- Validates that `Answer` is one of A, B, C, D
-- Duplicate detection and live preview table
-
-### 📊 Statistics
-- Bar chart showing correct/wrong answers for the **last 7 days**
-- All-time totals displayed in the stats popup
+* **Không cần cài đặt (Zero Setup):** Chạy trực tiếp trên trình duyệt (Windows, Linux, macOS) chỉ bằng cách mở file `index.html`, không cần Python hay Node.js.
+* **Riêng tư 100% & Offline hoàn toàn:** Toàn bộ thư viện đọc Excel (`.xlsx`), Anki (`.apkg`) và SQLite đã được đóng gói sẵn trong [`libs/`](libs/).
+* **4 Tab gọn gàng tích hợp sẵn trình tạo & sửa file trực tiếp:**
+  1. **`📚 Từ vựng`** *(Flashcard lật 3D + Trắc nghiệm + Gõ phản xạ)*
+  2. **`📝 Trắc nghiệm`** *(Hỗ trợ nạp & gộp nhiều file A/B/C/D cùng lúc)*
+  3. **`🔗 Đồng / Trái nghĩa`** *(SRS, Mistakes, Mục tiêu ngày riêng & Nhớ phiên học dở)*
+  4. **`📊 Thống kê & Log`** *(Biểu đồ 7 ngày & Nhật ký phiên học)*
+* **🎨 Cá nhân hóa toàn diện:** Đổi 6 giao diện màu, chọn màu nhấn, tải ảnh nền cá nhân (Wallpaper + Blur/Overlay), cỡ chữ, phông chữ, giọng đọc phát âm (US/UK), âm thanh phản hồi.
+* **💾 Lưu & Khôi phục Log (`.json`):** Tự động lưu liên tục vào `IndexedDB` trình duyệt, kèm nút **`💾 Lưu Log`** / **`📂 Nạp Log`** để sao lưu ra file `.json` mang sang máy khác.
 
 ---
 
-## 🗂️ File Formats
+## 🚀 Hướng dẫn Cài đặt & Mở ứng dụng
 
-### Vocabulary File (`.csv` / `.xlsx`)
-| word | type | meaning | example | translate_example |
-|------|------|---------|---------|-------------------|
-| run | v. | chạy | I run every day. | Tôi chạy mỗi ngày. |
-| book | n. | quyển sách | I read a book. | Tôi đọc một quyển sách. |
-
-### Quiz File (`.csv` / `.xlsx`)
-| question | answer | A | B | C | D |
-|----------|--------|---|---|---|---|
-| 2 + 2 = ? | B | 3 | 4 | 5 | 6 |
-| Capital of France? | C | Berlin | Rome | Paris | Madrid |
-
-> **Note:** The `answer` column must contain **A**, **B**, **C**, or **D** — corresponding to the correct option column.
-
----
-
-## ⚙️ Installation
-
-### 1. Clone the repository
+### 1. Tải mã nguồn
 ```bash
-git clone https://github.com/yourusername/lexflow.git
-cd lexflow
+git clone https://github.com/NguyenLeAnhTuan07/LexFlow.git
+cd LexFlow_Web_Clean
 ```
+*(Hoặc bấm **Code ➔ Download ZIP** trên GitHub rồi giải nén).*
 
-### 2. (Recommended) Create a virtual environment
-```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# macOS / Linux
-source venv/bin/activate
-```
+### 2. Mở ứng dụng (1 chạm)
+* **Mọi hệ điều hành:** Click đúp mở trực tiếp file **`index.html`** bằng trình duyệt (Firefox, Chrome, Edge, Brave, Safari...).
+* **Linux:** Chạy `./open_lexflow.sh`.
+* **Windows:** Click đúp `open_lexflow.bat`.
 
-### 3. Install dependencies
-```bash
-pip install customtkinter pandas openpyxl
-```
-
-| Library | Purpose | Built-in? |
-|---------|---------|-----------|
-| `customtkinter` | Modern UI framework | ❌ |
-| `pandas` | Read CSV / Excel files | ❌ |
-| `openpyxl` | Excel `.xlsx` support for pandas | ❌ |
-| `tkinter` | Base GUI | ✅ |
-| `csv`, `os`, `sys`, `json`, `random`, `datetime` | Standard utilities | ✅ |
+> **Mẹo:** Bạn có thể **kéo & thả** trực tiếp file `.csv`, `.xlsx`, `.apkg` hoặc file sao lưu `lexflow_log_*.json` vào màn hình trình duyệt để nạp nhanh.
 
 ---
 
-## ▶️ Running the Application
+## 📚 1. Tab Từ vựng — Lộ trình Phản xạ 3 bước & SRS
 
-```bash
-python GUI.py
+### Lộ trình phản xạ 3 bước
+1. **Bước 1 — Flashcard lật 3D:** Xem từ mới & ví dụ, bấm `Space` hoặc click thẻ để lật xem nghĩa tiếng Việt; bấm `R` để nghe phát âm tiếng Anh.
+2. **Bước 2 — Trắc nghiệm (Anh ➔ Việt):** Chọn 1 trong 4 đáp án bằng chuột hoặc phím `1`–`4`.
+3. **Bước 3 — Gõ phản xạ (Việt ➔ Anh):** Tự gõ từ tiếng Anh tương ứng để rèn phản xạ ghi nhớ chủ động.
+
+### Hệ thống SRS độc lập từng từ (Item-Level SRS)
+* Chu trình 4 mốc: **30 phút ➔ 1 ngày ➔ 3 ngày ➔ 7 ngày**.
+* Mỗi từ/đợt giữ mốc hết hạn riêng, không bị reset đồng hồ chéo khi học thêm đợt mới.
+* Bấm **`✏️ Thêm / Tạo file từ`** ngay trong tab để tạo file mới, thêm/xóa từ trực tiếp và xuất `.csv`.
+
+> Bộ từ mẫu 3.000 từ IELTS được tích hợp sẵn ở trạng thái mới tinh (`0%`) và lưu bản mẫu tại [`samples/3000_vocabularies_for_IELTS.csv`](samples/3000_vocabularies_for_IELTS.csv).
+
+---
+
+## 📝 2. Tab Trắc nghiệm A / B / C / D
+
+* **Định dạng file (`.csv`, `.xlsx`):** 6 cột `question, answer (A/B/C/D), A, B, C, D` (xem [`samples/sample_quiz.csv`](samples/sample_quiz.csv)).
+* **Hỗ trợ nhiều file cùng lúc:** Chọn nhiều file để tích gộp thành một bài thi tổng hợp.
+* **Tính năng:** Chọn số câu, bật/tắt đồng hồ đếm ngược, đảo vị trí nội dung A/B/C/D, ôn lại `⚠️ Câu sai`.
+* Bấm **`➕ Thêm / Tạo file câu hỏi`** để tạo bộ đề mới và thêm câu hỏi trực tiếp trên web.
+
+---
+
+## 🔗 3. Tab Đồng / Trái nghĩa (SRS & Mistakes riêng)
+
+Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựng: có 4 chặng SRS riêng, Mistakes riêng, chọn mục tiêu số câu mỗi ngày riêng (`⚙️ N câu/ngày`) và **nhớ phiên đang học dở** (`⏯️ Tiếp tục học dở`).
+
+### Chế độ `🟢 Đồng nghĩa (Synonyms)`
+* **File đầu vào:** Mỗi dòng là một nhóm các từ đồng nghĩa (xem [`samples/sample_synonyms.csv`](samples/sample_synonyms.csv)).
+  ```csv
+  happy,joyful,cheerful,glad
+  big,large,huge,enormous
+  ```
+* **Thuật toán:** **Mỗi từ trên dòng đều được hỏi 1 lần** (không bỏ sót từ nào); 3 đáp án nhiễu chọn từ **3 dòng khác nhau**.
+
+### Chế độ `🔴 Trái nghĩa (Antonyms)`
+* **File đầu vào:** **Cột 1** là từ gốc, **các cột sau (Cột 2+)** là các từ trái nghĩa của nó (xem [`samples/sample_antonyms.csv`](samples/sample_antonyms.csv)).
+  ```csv
+  hot,cold,freezing,chilly
+  happy,sad,unhappy,miserable
+  ```
+* **Thuật toán:** **Mỗi từ ở các cột sau (khác Cột 1)** được tách thành 1 câu hỏi riêng để tìm từ trái nghĩa ở Cột 1; 3 đáp án nhiễu bốc ngẫu nhiên từ **Cột 1 của các dòng khác**.
+
+* Bạn cũng có thể bấm **`✏️ Thêm / Tạo file`** ngay trong tab để tạo file đồng/trái nghĩa mới và nhập trực tiếp trên web.
+
+---
+
+## 💾 4. Lưu & Khôi phục Log (Cách B)
+
+* **Tự động lưu trong trình duyệt:** Mọi tiến độ được lưu tự động vào `IndexedDB` (`LexFlowWebDB`), F5 hay tắt trình duyệt không bị mất.
+* **Xuất file sao lưu (`💾 Lưu Log`):** Tải về file `lexflow_log_YYYY-MM-DD_HHmm.json` chứa toàn bộ bộ từ, tiến độ ngày, mốc giờ SRS, đồng/trái nghĩa, mistakes, thống kê và cài đặt cá nhân hóa.
+* **Khôi phục (`📂 Nạp Log`):** Chọn hoặc kéo-thả file `.json` vào web để ghi đè vào `IndexedDB` và học tiếp ngay trên máy/trình duyệt mới.
+
+---
+
+## 🗂️ Cấu trúc thư mục
+
+```text
+LexFlow_Web/
+├── index.html                   # Giao diện chính (click đúp để mở)
+├── css/styles.css               # Giao diện đa theme, Flashcard 3D & Responsive
+├── js/
+│   ├── storage.js               # IndexedDB + Xuất/Nạp Log (.json)
+│   ├── parsers.js               # Đọc .csv, .xlsx/.xls, .apkg/.txt, đồng/trái nghĩa
+│   ├── srs.js                   # Thuật toán Item-Level SRS (Từ vựng + Đồng/Trái nghĩa)
+│   └── app.js                   # Điều khiển giao diện, phím tắt, âm thanh & cá nhân hóa
+├── libs/                        # Thư viện JS chạy 100% offline (JSZip, fzstd, sql.js, SheetJS)
+├── data/
+│   └── initial_state.js         # Dữ liệu khởi tạo sạch (bộ 3000 từ mẫu ở mức 0%)
+├── samples/                     # Các file CSV mẫu cho Từ vựng, Quiz, Đồng/Trái nghĩa
+├── assets/icon.png
+├── open_lexflow.sh              # Script mở nhanh cho Linux
+├── open_lexflow.bat             # Script mở nhanh cho Windows
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
-> Make sure `GUI.py` and `newword_backend.py` are in the **same folder**, along with your `icon.ico` file.
-
 ---
 
-## 📁 Project Structure
+## ☕ Ủng hộ tác giả
 
-```
-lexflow/
-├── GUI.py                  # Main application & UI
-├── newword_backend.py      # Core logic (WordTrainer, SRS, stats)
-├── icon.ico                # App icon
-│
-├── review_30min.csv        # Auto-generated SRS review files
-├── review_1day.csv
-├── review_3day.csv
-├── review_7day.csv
-├── review_meta.json        # SRS timing metadata
-│
-├── mistake.csv             # Vocabulary mistakes
-├── quiz_mistakes.csv       # Quiz mistakes
-└── study_stats.json        # Daily learning statistics
-```
+Nếu dự án này giúp ích cho việc học của bạn, hãy bấm sao ⭐ trên GitHub hoặc mời tác giả một ly cà phê nhé!
 
-> All data files are **auto-generated** in the same directory as `GUI.py`. No manual setup required.
-
----
-
-## 🖼️ Interface Overview
-
-| Tab | Description |
-|-----|-------------|
-| 📚 **Học từ** | Vocabulary learning with SRS badges and review reminders |
-| ✏️ **Thêm từ** | Add and manage vocabulary entries |
-| 📝 **Trắc nghiệm** | Multiple-choice quiz with timer and mistake tracking |
-| ➕ **Thêm câu** | Create and manage quiz question datasets |
-
----
-
-## 🔄 SRS Workflow
-
-```
-Learn new words
-      ↓
-  review_30min  ──(30 min)──►  review_1day  ──(1 day)──►  review_3day  ──(3 days)──►  review_7day
-      ▲                                                                                      │
-      └──────────────────────────── cycle repeats ◄────────────────────────────────────────┘
-```
-
----
-
-## 🚀 Technologies
-
-- **Python 3.10+**
-- **CustomTkinter** — modern dark/light mode UI
-- **Pandas** — fast CSV & Excel file handling
-- **CSV / JSON** — lightweight local data storage
-
----
-
-## 📜 License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-<div align="center">
-
-**👨‍💻 Author: Nguyễn Lê Anh Tuấn**
-
-💙 If this project helped you, consider supporting:
-
-**MOMO:** `0835787489` &nbsp;|&nbsp; **MBbank:** `240120076868`
-
-</div>
+* **👨‍💻 Tác giả:** Nguyễn Lê Anh Tuấn
+* **📱 MOMO:** `0835787489`
+* **🏦 MBbank:** `240120076868`
