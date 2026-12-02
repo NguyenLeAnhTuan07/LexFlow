@@ -4102,14 +4102,8 @@
 
   async function bootstrap() {
     wireEvents();
-    // Instant synchronous render (zero empty flash), then sync with IndexedDB if newer data exists
+    await global.LexStorage.initState();
     renderInitialView();
-    const { loadedFromIdb } = await global.LexStorage.initState();
-    if (loadedFromIdb) {
-      renderInitialView();
-    } else {
-      renderStorageStatus();
-    }
 
     const autoLogRes = await global.LexStorage.syncAutoLogOnStartup({ requestPermission: false });
     await handleAutoLogSyncResult(autoLogRes, { quietIfInSync: true });

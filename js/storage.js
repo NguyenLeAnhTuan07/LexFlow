@@ -16,6 +16,7 @@
   let _dbPromise = null;
   let _memoryState = null;
   let _loadedFromIdb = false;
+  let _initialized = false;
 
   function cloneDeep(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -113,21 +114,21 @@
   async function idbGet(key) {
     try {
       const db = await openDB();
-      return await new Promise((resolve, reject) => {
+      const idbVal = await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, "readonly");
         const store = tx.objectStore(STORE_NAME);
         const req = store.get(key);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
-    } catch (err) {
-      // Fallback to localStorage if IDB blocked (e.g. strict private browsing)
-      try {
-        const raw = global.localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : undefined;
-      } catch (_) {
-        return undefined;
-      }
+      if (idbVal !== undefined) return idbVal;
+    } catch (_) {}
+    // Fallback to localStorage if IDB blocked or empty after fallback write
+    try {
+      const raw = global.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : undefined;
+    } catch (_) {
+      return undefined;
     }
   }
 
@@ -138,8 +139,9 @@
         const tx = db.transaction(STORE_NAME, "readwrite");
         const store = tx.objectStore(STORE_NAME);
         const req = store.put(value, key);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || req.error);
+        tx.onabort = () => reject(tx.error || req.error || new Error("IndexedDB transaction aborted"));
       });
     } catch (err) {
       try {
@@ -224,6 +226,7 @@
       });
     }
     _memoryState = normalizeState(saved);
+    _initialized = true;
     return { state: _memoryState, loadedFromIdb };
   }
 
@@ -235,7 +238,7 @@
   }
 
   async function saveState(markDirty = true) {
-    if (!_memoryState) return;
+    if (!_memoryState || !_initialized) return;
     _memoryState.exported_at = new Date().toISOString();
     await idbSet(STATE_KEY, _memoryState);
     if (markDirty) {
@@ -288,6 +291,7 @@
       throw new Error("Tệp JSON không đúng định dạng Log của LexFlow!");
     }
     _memoryState = normalizeState(obj);
+    _initialized = true;
     await idbSet(STATE_KEY, _memoryState);
     const meta = { dirtyCount: 0, lastSavedAt: obj.exported_at || new Date().toISOString() };
     setUnsavedMeta(meta);
