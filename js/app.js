@@ -378,8 +378,9 @@
         title: "ℹ️ Trình duyệt chưa hỗ trợ ghi thẳng vào file",
         bodyHtml: `
           <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
-            Tính năng tự động ghi đè vào một file trong thư mục yêu cầu <strong>File System Access API</strong> (Chrome, Edge, Brave khi mở qua <code>https://</code> hoặc <code>http://localhost</code>).<br><br>
-            Nếu bạn đang mở trực tiếp qua <code>file://</code> hoặc dùng Firefox, bạn vẫn có thể dùng nút <strong>💾 Lưu Log</strong> và <strong>📂 Nạp Log</strong> như bình thường.
+            Tính năng tự động ghi đè vào một file trong thư mục yêu cầu <strong>File System Access API</strong> (<code>showSaveFilePicker</code>), hiện chỉ hoạt động khi mở qua <code>https://</code> (như GitHub Pages) hoặc <code>http://localhost</code>.<br><br>
+            <strong>Lưu ý cho Brave / Brave Origin:</strong> mặc định Brave tắt API này — bạn cần vào <code>brave://flags/#file-system-access-api</code> chuyển sang <strong>Enabled</strong> rồi Relaunch trình duyệt (và không mở qua <code>file://</code>).<br><br>
+            Nếu bạn đang mở qua <code>file://</code> hoặc dùng Firefox, vẫn dùng <strong>💾 Lưu Log</strong> và <strong>📂 Nạp Log</strong> bình thường.
           </p>`,
         actions: [{ label: "Đã hiểu", cls: "btn-primary" }]
       });
