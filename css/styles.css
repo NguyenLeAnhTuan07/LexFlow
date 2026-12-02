@@ -1201,6 +1201,7 @@ tr:hover td {
   background: var(--primary-soft);
 }
 
+.quiz-deck-relink,
 .quiz-deck-del {
   background: transparent;
   border: none;
@@ -1209,8 +1210,29 @@ tr:hover td {
   font-size: 0.85rem;
   padding: 0 2px;
 }
+.quiz-deck-relink:hover {
+  color: var(--primary);
+}
 .quiz-deck-del:hover {
   color: var(--red);
+}
+
+.source-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--amber);
+  background: var(--amber-soft);
+  font-size: 0.86rem;
+  color: var(--text);
+}
+.source-banner.hidden {
+  display: none;
 }
 
 /* ── Author Footer & Donate Box ───────────────────────────── */

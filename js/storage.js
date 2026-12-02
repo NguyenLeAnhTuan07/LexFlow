@@ -6,8 +6,9 @@
   "use strict";
 
   const DB_NAME = "LexFlowWebDB";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_NAME = "state_store";
+  const HANDLE_STORE_NAME = "file_handles";
   const STATE_KEY = "lexflow_state_v1";
   const UNSAVED_KEY = "lexflow_unsaved_meta_v1";
 
@@ -92,6 +93,9 @@
         const db = e.target.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME);
+        }
+        if (!db.objectStoreNames.contains(HANDLE_STORE_NAME)) {
+          db.createObjectStore(HANDLE_STORE_NAME);
         }
       };
       req.onsuccess = function (e) {
@@ -282,10 +286,75 @@
     return _memoryState;
   }
 
+  function supportsFilePicker() {
+    return Boolean(typeof global.showOpenFilePicker === "function" && global.isSecureContext);
+  }
+
+  async function saveFileHandle(key, handle) {
+    if (!key || !handle) return;
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+        const store = tx.objectStore(HANDLE_STORE_NAME);
+        const req = store.put(
+          { handle, name: handle.name || "", savedAt: new Date().toISOString() },
+          key
+        );
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {}
+  }
+
+  async function getFileHandleRecord(key) {
+    if (!key) return null;
+    try {
+      const db = await openDB();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readonly");
+        const store = tx.objectStore(HANDLE_STORE_NAME);
+        const req = store.get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function removeFileHandle(key) {
+    if (!key) return;
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+        const store = tx.objectStore(HANDLE_STORE_NAME);
+        const req = store.delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {}
+  }
+
+  async function clearAllFileHandles() {
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+        const store = tx.objectStore(HANDLE_STORE_NAME);
+        const req = store.clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {}
+  }
+
   async function resetToSeedState() {
     if (!global.LEXFLOW_SEED_STATE) {
       throw new Error("Không tìm thấy dữ liệu gốc ban đầu.");
     }
+    await clearAllFileHandles();
     return importLogObject(cloneDeep(global.LEXFLOW_SEED_STATE));
   }
 
@@ -324,6 +393,11 @@
     getUnsavedMeta,
     downloadCsvFile,
     defaultSettings,
-    cloneDeep
+    cloneDeep,
+    supportsFilePicker,
+    saveFileHandle,
+    getFileHandleRecord,
+    removeFileHandle,
+    clearAllFileHandles
   };
 })(window);

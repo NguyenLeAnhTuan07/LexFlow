@@ -88,11 +88,23 @@
         <div class="deck-actions">
           <button id="btn-open-vocab-file" class="btn btn-outline btn-sm">📂 Mở File (.csv/.xlsx/.apkg)</button>
           <input id="input-vocab-file" type="file" accept=".csv,.xlsx,.xls,.apkg,.txt,.tsv" class="hidden" />
+          <input id="input-relink-file" type="file" accept=".csv,.xlsx,.xls,.apkg,.txt,.tsv" class="hidden" />
+          <button id="btn-deck-relink" class="btn btn-outline btn-sm" title="Chọn lại đường dẫn / file nguồn cho bộ đang học (giữ nguyên tiến độ)">🔗 Chọn lại file</button>
+          <button id="btn-deck-delete" class="btn btn-outline btn-sm" title="Xóa bộ từ đang chọn khỏi danh sách">🗑️ Xóa bộ từ</button>
           <button id="btn-toggle-vocab-editor" class="btn btn-outline btn-sm">✏️ Thêm / Tạo file từ</button>
           <button id="btn-deck-limit" class="btn btn-outline btn-sm">⚙️ 15 từ/ngày</button>
           <button id="btn-deck-review" class="btn btn-outline btn-sm">🔁 Ôn từ đã học</button>
           <button id="btn-deck-extra" class="btn btn-primary btn-sm">➕ Học tiếp</button>
           <button id="btn-deck-reset" class="btn btn-outline btn-sm">🔄 Đặt lại</button>
+        </div>
+      </div>
+
+      <div id="vocab-source-banner" class="source-banner hidden">
+        <span id="vocab-source-text"></span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-vocab-source-check" type="button" class="btn btn-primary btn-sm">🔍 Kiểm tra file gốc</button>
+          <button id="btn-vocab-source-relink" type="button" class="btn btn-amber btn-sm">📂 Chọn lại đường dẫn</button>
+          <button id="btn-vocab-source-delete" type="button" class="btn btn-danger btn-sm">🗑️ Xóa bộ này</button>
         </div>
       </div>
 

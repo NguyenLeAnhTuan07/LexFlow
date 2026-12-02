@@ -50,6 +50,7 @@
   let quizEditorDeckName = null;
   let vocabEditorDeckId = null;
   let relEditorDeckName = null;
+  let pendingRelinkCallback = null;
 
   // Synonyms & Antonyms state
   let relMode = "synonym"; // "synonym" | "antonym"
@@ -376,6 +377,9 @@
       $("btn-deck-review").disabled = true;
       $("btn-deck-extra").disabled = true;
       $("btn-deck-reset").disabled = true;
+      if ($("btn-deck-relink")) $("btn-deck-relink").disabled = true;
+      if ($("btn-deck-delete")) $("btn-deck-delete").disabled = true;
+      hideVocabSourceBanner();
       return;
     }
 
@@ -400,6 +404,335 @@
     $("btn-deck-review").disabled = stats.learned === 0;
     $("btn-deck-extra").disabled = false;
     $("btn-deck-reset").disabled = false;
+    if ($("btn-deck-relink")) $("btn-deck-relink").disabled = false;
+    if ($("btn-deck-delete")) $("btn-deck-delete").disabled = false;
+  }
+
+  // ── Source File Handles & Missing-File Recovery ───────────
+  const PICKER_TYPES_VOCAB = [
+    {
+      description: "Tệp từ vựng (.csv, .xlsx, .xls, .apkg, .txt, .tsv)",
+      accept: {
+        "text/csv": [".csv"],
+        "text/plain": [".txt", ".tsv"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel": [".xls"],
+        "application/zip": [".apkg"]
+      }
+    }
+  ];
+
+  const PICKER_TYPES_TABLE = [
+    {
+      description: "Tệp bảng (.csv, .xlsx, .xls, .tsv)",
+      accept: {
+        "text/csv": [".csv"],
+        "text/plain": [".txt", ".tsv"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel": [".xls"]
+      }
+    }
+  ];
+
+  function getHandleKey(kind, id) {
+    return `${kind}:${id}`;
+  }
+
+  function showVocabSourceBanner(text) {
+    const banner = $("vocab-source-banner");
+    const label = $("vocab-source-text");
+    if (!banner || !label) return;
+    label.textContent = text;
+    banner.classList.remove("hidden");
+  }
+
+  function hideVocabSourceBanner() {
+    const banner = $("vocab-source-banner");
+    if (banner) banner.classList.add("hidden");
+  }
+
+  async function pickEntriesWithFallback({ multiple = false, pickerTypes, fallbackInputId, onEntries }) {
+    if (global.LexStorage.supportsFilePicker()) {
+      try {
+        const handles = await global.showOpenFilePicker({
+          multiple,
+          types: pickerTypes,
+          excludeAcceptAllOption: false
+        });
+        const entries = [];
+        for (const h of handles) {
+          entries.push({ file: await h.getFile(), handle: h });
+        }
+        if (entries.length) await onEntries(entries);
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    const input = $(fallbackInputId);
+    if (!input) return;
+    if (fallbackInputId === "input-relink-file") {
+      pendingRelinkCallback = async (file) => {
+        await onEntries([{ file, handle: null }]);
+      };
+    }
+    input.click();
+  }
+
+  function getDeckDisplayName(kind, id) {
+    const state = global.LexStorage.getState();
+    if (kind === "vocab") return state.decks?.[id]?.name || id;
+    if (kind === "quiz") return state.quiz_decks?.[id]?.sourceName || state.quiz_decks?.[id]?.name || id;
+    const storeKey = kind === "antonym" ? "antonym_decks" : "synonym_decks";
+    return state[storeKey]?.[id]?.sourceName || state[storeKey]?.[id]?.name || id;
+  }
+
+  function getDeckObject(kind, id) {
+    const state = global.LexStorage.getState();
+    if (kind === "vocab") return state.decks?.[id] || null;
+    if (kind === "quiz") return state.quiz_decks?.[id] || null;
+    const storeKey = kind === "antonym" ? "antonym_decks" : "synonym_decks";
+    return state[storeKey]?.[id] || null;
+  }
+
+  function getDeckItemCount(kind, deck) {
+    if (!deck) return 0;
+    return kind === "vocab"
+      ? (Array.isArray(deck.words) ? deck.words.length : 0)
+      : (Array.isArray(deck.items) ? deck.items.length : 0);
+  }
+
+  async function applyParsedFileToDeck(kind, id, file, handle) {
+    const state = global.LexStorage.getState();
+    if (kind === "vocab") {
+      const words = await global.LexParsers.parseVocabFile(file);
+      if (!words.length) throw new Error("Không tìm thấy từ vựng hợp lệ trong file!");
+      if (!state.decks) state.decks = {};
+      state.decks[id] = {
+        id,
+        name: file.name,
+        words,
+        sourceName: file.name,
+        sourceLastModified: file.lastModified
+      };
+      state.active_deck_id = id;
+    } else if (kind === "quiz") {
+      const items = await global.LexParsers.parseQuizFile(file);
+      if (!items.length) throw new Error("File không có câu hỏi trắc nghiệm hợp lệ!");
+      if (!state.quiz_decks) state.quiz_decks = {};
+      state.quiz_decks[id] = {
+        name: id,
+        items,
+        selected: true,
+        sourceName: file.name,
+        sourceLastModified: file.lastModified
+      };
+    } else {
+      const items = await global.LexParsers.parseRelationFile(file, kind);
+      if (!items.length) throw new Error("File cần tối thiểu 2 cột từ hợp lệ trên mỗi dòng!");
+      const storeKey = kind === "antonym" ? "antonym_decks" : "synonym_decks";
+      if (!state[storeKey]) state[storeKey] = {};
+      state[storeKey][id] = {
+        name: id,
+        items,
+        selected: true,
+        sourceName: file.name,
+        sourceLastModified: file.lastModified
+      };
+    }
+
+    if (handle) {
+      await global.LexStorage.saveFileHandle(getHandleKey(kind, id), handle);
+    }
+    global.LexStorage.saveState(true);
+  }
+
+  async function verifyDeckSource(kind, id, { interactive = false } = {}) {
+    const deck = getDeckObject(kind, id);
+    const displayName = getDeckDisplayName(kind, id);
+    const rec = await global.LexStorage.getFileHandleRecord(getHandleKey(kind, id));
+
+    if (rec && rec.handle) {
+      try {
+        let perm = await rec.handle.queryPermission({ mode: "read" });
+        if (perm === "prompt" && interactive) {
+          perm = await rec.handle.requestPermission({ mode: "read" });
+        }
+        if (perm === "prompt") {
+          return { status: "needs_permission", name: rec.name || displayName, handle: rec.handle };
+        }
+        if (perm === "denied") {
+          return {
+            status: "broken",
+            name: rec.name || displayName,
+            reason: `Không có quyền truy cập file "${rec.name || displayName}" hoặc đường dẫn đã mất.`
+          };
+        }
+        const file = await rec.handle.getFile();
+        if (deck && deck.sourceLastModified && file.lastModified !== deck.sourceLastModified) {
+          await applyParsedFileToDeck(kind, id, file, rec.handle);
+          return { status: "updated", name: file.name };
+        }
+        if (!deck || getDeckItemCount(kind, deck) === 0) {
+          await applyParsedFileToDeck(kind, id, file, rec.handle);
+          return { status: "updated", name: file.name };
+        }
+        return { status: "ok", name: file.name };
+      } catch (err) {
+        return {
+          status: "broken",
+          name: rec.name || displayName,
+          reason: `Không mở được file "${rec.name || displayName}" (file có thể đã bị xóa, đổi tên hoặc di chuyển sang thư mục khác).`
+        };
+      }
+    }
+
+    if (!deck) {
+      return {
+        status: "missing_data",
+        name: displayName,
+        reason: `Không tìm thấy dữ liệu của bộ "${id}".`
+      };
+    }
+    if (getDeckItemCount(kind, deck) === 0 && !deck.userCreatedEmpty) {
+      return {
+        status: "missing_data",
+        name: displayName,
+        reason: `File "${displayName}" hiện không có dữ liệu hoặc bị thiếu đường dẫn nguồn.`
+      };
+    }
+    return { status: "ok", name: displayName };
+  }
+
+  function refreshViewsAfterDeckChange(kind) {
+    renderSrsBadges();
+    renderDeckBar();
+    renderQuizDeckList();
+    rebuildCombinedQuizPool();
+    renderRelationsSetup();
+    if (!$("vocab-editor-drawer").classList.contains("hidden")) renderVocabEditorTab();
+    if (!$("quiz-editor-drawer").classList.contains("hidden")) renderQuizEditorTable();
+    if (!$("rel-editor-drawer").classList.contains("hidden")) renderRelEditor();
+    if (kind === "vocab") hideVocabSourceBanner();
+  }
+
+  async function deleteDeckByKind(kind, id) {
+    const state = global.LexStorage.getState();
+    if (kind === "vocab") {
+      if (state.decks) delete state.decks[id];
+      if (state.deck_progress) delete state.deck_progress[id];
+      await global.LexStorage.removeFileHandle(getHandleKey("vocab", id));
+      if (state.active_deck_id === id) {
+        const remaining = Object.keys(state.decks || {});
+        state.active_deck_id = remaining[0] || null;
+      }
+      global.LexStorage.saveState(true);
+      refreshViewsAfterDeckChange("vocab");
+      if (state.active_deck_id && state.decks[state.active_deck_id]) {
+        startTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
+      } else {
+        trainer = null;
+        $("flashcard-view").classList.add("hidden");
+        $("mc-view").classList.add("hidden");
+        $("typing-view").classList.add("hidden");
+        $("completion-view").classList.add("hidden");
+        $("learn-empty-view").classList.remove("hidden");
+        $("direction-banner").textContent = "Chưa có bộ từ nào. Hãy mở file mới để bắt đầu!";
+        $("session-source-badge").textContent = "Chưa có phiên học";
+        $("session-stats-line").textContent = "";
+        $("learn-progress-fill").style.width = "0%";
+      }
+    } else if (kind === "quiz") {
+      if (state.quiz_decks) delete state.quiz_decks[id];
+      await global.LexStorage.removeFileHandle(getHandleKey("quiz", id));
+      global.LexStorage.saveState(true);
+      refreshViewsAfterDeckChange("quiz");
+    } else {
+      const storeKey = kind === "antonym" ? "antonym_decks" : "synonym_decks";
+      if (state[storeKey]) delete state[storeKey][id];
+      await global.LexStorage.removeFileHandle(getHandleKey(kind, id));
+      if (!Object.keys(state[storeKey] || {}).length) {
+        global.LexSRS.clearRelActiveSession(kind);
+      }
+      global.LexStorage.saveState(true);
+      refreshViewsAfterDeckChange(kind);
+    }
+  }
+
+  async function relinkDeckFromPicker(kind, id, onRecovered) {
+    const isVocab = kind === "vocab";
+    const input = $("input-relink-file");
+    if (input) {
+      input.accept = isVocab ? ".csv,.xlsx,.xls,.apkg,.txt,.tsv" : ".csv,.xlsx,.xls,.tsv";
+    }
+    await pickEntriesWithFallback({
+      multiple: false,
+      pickerTypes: isVocab ? PICKER_TYPES_VOCAB : PICKER_TYPES_TABLE,
+      fallbackInputId: "input-relink-file",
+      onEntries: async (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        try {
+          await applyParsedFileToDeck(kind, id, entry.file, entry.handle);
+          refreshViewsAfterDeckChange(kind);
+          showToast(`Đã cập nhật lại đường dẫn file "${entry.file.name}" (giữ nguyên tiến độ)!`, "success", 3800);
+          if (typeof onRecovered === "function") onRecovered(entry.file);
+        } catch (err) {
+          showToast(`Lỗi đọc file: ${err.message}`, "error", 4500);
+        }
+      }
+    });
+  }
+
+  function openMissingFileModal({ kind, id, reason, onRecovered, onDeleted }) {
+    const displayName = getDeckDisplayName(kind, id);
+    openModal({
+      title: "⚠️ Không mở được file đang học",
+      bodyHtml: `
+        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+          File / bộ đang học dở: <strong>${escapeHtml(displayName)}</strong><br><br>
+          <span style="color:#fca5a5;">${escapeHtml(reason)}</span><br><br>
+          Bạn có thể <strong>chọn lại đường dẫn tới file</strong> để tiếp tục học (tiến độ cũ vẫn được giữ nguyên), hoặc <strong>xóa bỏ</strong> mục này khỏi danh sách.
+        </p>`,
+      actions: [
+        {
+          label: "📂 Chọn lại đường dẫn / file",
+          cls: "btn-primary",
+          onClick: () => relinkDeckFromPicker(kind, id, onRecovered)
+        },
+        {
+          label: "🗑️ Xóa đi",
+          cls: "btn-danger",
+          onClick: async () => {
+            await deleteDeckByKind(kind, id);
+            showToast(`Đã xóa "${displayName}" khỏi danh sách.`, "info");
+            if (typeof onDeleted === "function") onDeleted();
+          }
+        },
+        { label: "Để sau", cls: "btn-outline" }
+      ]
+    });
+  }
+
+  async function openVocabDeckWithVerify(deckId, studyMode = "daily", extraBatch = false) {
+    if (!deckId) return;
+    const res = await verifyDeckSource("vocab", deckId, { interactive: true });
+    if (res.status === "broken" || res.status === "missing_data") {
+      openMissingFileModal({
+        kind: "vocab",
+        id: deckId,
+        reason: res.reason,
+        onRecovered: () => startTrainer({ sourceType: "deck", deckId, studyMode, extraBatch })
+      });
+      return;
+    }
+    if (res.status === "updated") {
+      refreshViewsAfterDeckChange("vocab");
+      showToast(`Đã đồng bộ nội dung mới từ "${res.name}"!`, "info");
+    } else {
+      hideVocabSourceBanner();
+    }
+    startTrainer({ sourceType: "deck", deckId, studyMode, extraBatch });
   }
 
   // ── Learning Flow (WordTrainer) ───────────────────────────
@@ -446,6 +779,19 @@
     switchTab("learn");
 
     if (trainer.sourceType === "deck") {
+      const activeDeck = state.decks?.[opts.deckId];
+      if (!activeDeck || !Array.isArray(activeDeck.words) || !activeDeck.words.length) {
+        $("flashcard-view").classList.add("hidden");
+        $("mc-view").classList.add("hidden");
+        $("typing-view").classList.add("hidden");
+        $("completion-view").classList.add("hidden");
+        $("learn-empty-view").classList.remove("hidden");
+        $("direction-banner").textContent = "Bộ từ này hiện chưa có từ vựng nào.";
+        $("session-source-badge").textContent = opts.deckId || "Trống";
+        $("session-stats-line").textContent = "";
+        $("learn-progress-fill").style.width = "0%";
+        return;
+      }
       if (trainer.sessionStatus === "QUOTA_REACHED") {
         showQuotaReachedModal(opts.deckId);
         return;
@@ -1199,6 +1545,7 @@
       renderSrsBadges();
       renderDeckBar();
       renderQuizDeckList();
+      rebuildCombinedQuizPool();
       renderRelationsSetup();
       if (activeTab === "stats") renderStatsTab();
       if (!$("vocab-editor-drawer").classList.contains("hidden")) renderVocabEditorTab();
@@ -1208,13 +1555,17 @@
       if (state.active_deck_id && state.decks[state.active_deck_id]) {
         startTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
       }
+      await verifyActiveVocabOnStartup();
       showToast(`Đã nạp thành công Log từ "${file.name}"!`, "success", 4000);
     } catch (err) {
       showToast(`Lỗi đọc file Log: ${err.message}`, "error", 4500);
     }
   }
 
-  async function handleLoadVocabFile(file) {
+  async function handleLoadVocabFile(fileOrEntry) {
+    const file = fileOrEntry && fileOrEntry.file ? fileOrEntry.file : fileOrEntry;
+    const handle = fileOrEntry && fileOrEntry.handle ? fileOrEntry.handle : null;
+    if (!file) return;
     try {
       showToast(`Đang đọc "${file.name}"...`, "info", 2000);
       const words = await global.LexParsers.parseVocabFile(file);
@@ -1224,9 +1575,19 @@
       }
       const deckId = file.name.replace(/\.(apkg|txt|tsv|xlsx|xls)$/i, ".csv");
       const state = global.LexStorage.getState();
-      state.decks[deckId] = { id: deckId, name: deckId, words };
+      state.decks[deckId] = {
+        id: deckId,
+        name: deckId,
+        words,
+        sourceName: file.name,
+        sourceLastModified: file.lastModified
+      };
       state.active_deck_id = deckId;
+      if (handle) {
+        await global.LexStorage.saveFileHandle(getHandleKey("vocab", deckId), handle);
+      }
       global.LexStorage.saveState(true);
+      hideVocabSourceBanner();
       showToast(`Đã nạp ${words.length} từ vào bộ "${deckId}"!`, "success");
       startTrainer({ sourceType: "deck", deckId, studyMode: "daily" });
     } catch (err) {
@@ -1370,7 +1731,8 @@
       chip.className = `quiz-deck-chip ${d.selected ? "selected" : ""}`;
       chip.innerHTML = `
         <input type="checkbox" ${d.selected ? "checked" : ""} />
-        <span>📄 ${escapeHtml(name)} (${(d.items || []).length} câu)</span>
+        <span>📄 ${escapeHtml(d.sourceName || name)} (${(d.items || []).length} câu)</span>
+        <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">🔗</button>
         <button type="button" class="quiz-deck-del" title="Xóa bộ đề này">✕</button>
       `;
       const cb = chip.querySelector("input");
@@ -1380,13 +1742,15 @@
         renderQuizDeckList();
         rebuildCombinedQuizPool();
       };
+      chip.querySelector(".quiz-deck-relink").onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        relinkDeckFromPicker("quiz", name);
+      };
       chip.querySelector(".quiz-deck-del").onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        delete qDecks[name];
-        global.LexStorage.saveState(true);
-        renderQuizDeckList();
-        rebuildCombinedQuizPool();
+        deleteDeckByKind("quiz", name);
       };
       listEl.appendChild(chip);
     });
@@ -1421,21 +1785,58 @@
     $("btn-quiz-start").disabled = false;
   }
 
-  async function handleQuizFileLoad(filesOrFile) {
-    const fileList = filesOrFile instanceof FileList || Array.isArray(filesOrFile) ? Array.from(filesOrFile) : [filesOrFile];
+  async function verifySelectedDecks(kind, names, onAllOk) {
+    for (const name of names) {
+      const res = await verifyDeckSource(kind, name, { interactive: true });
+      if (res.status === "broken" || res.status === "missing_data") {
+        openMissingFileModal({
+          kind,
+          id: name,
+          reason: res.reason,
+          onRecovered: () => verifySelectedDecks(kind, names, onAllOk),
+          onDeleted: () => {
+            const remaining = names.filter((n) => n !== name && getDeckObject(kind, n));
+            if (remaining.length) verifySelectedDecks(kind, remaining, onAllOk);
+          }
+        });
+        return;
+      }
+      if (res.status === "updated") {
+        refreshViewsAfterDeckChange(kind);
+        showToast(`Đã đồng bộ nội dung mới từ "${res.name}"!`, "info");
+      }
+    }
+    onAllOk();
+  }
+
+  async function handleQuizFileLoad(filesOrEntries) {
+    const rawList = filesOrEntries instanceof FileList || Array.isArray(filesOrEntries)
+      ? Array.from(filesOrEntries)
+      : [filesOrEntries];
+    const entries = rawList.map((x) => (x && x.file ? x : { file: x, handle: null }));
     const state = global.LexStorage.getState();
     if (!state.quiz_decks) state.quiz_decks = {};
 
     let totalLoaded = 0;
     let fileCount = 0;
-    for (const file of fileList) {
+    for (const { file, handle } of entries) {
+      if (!file) continue;
       try {
         const items = await global.LexParsers.parseQuizFile(file);
         if (!items.length) {
           showToast(`"${file.name}" không có câu hỏi hợp lệ!`, "warn");
           continue;
         }
-        state.quiz_decks[file.name] = { name: file.name, items, selected: true };
+        state.quiz_decks[file.name] = {
+          name: file.name,
+          items,
+          selected: true,
+          sourceName: file.name,
+          sourceLastModified: file.lastModified
+        };
+        if (handle) {
+          await global.LexStorage.saveFileHandle(getHandleKey("quiz", file.name), handle);
+        }
         totalLoaded += items.length;
         fileCount++;
       } catch (err) {
@@ -1449,6 +1850,24 @@
       rebuildCombinedQuizPool();
       showToast(`Đã nạp ${totalLoaded} câu từ ${fileCount} file trắc nghiệm!`, "success");
     }
+  }
+
+  async function startQuizWithVerify() {
+    if (quizInMistakeMode) {
+      startQuizSession();
+      return;
+    }
+    const state = global.LexStorage.getState();
+    const qDecks = state.quiz_decks || {};
+    const selectedNames = Object.keys(qDecks).filter((n) => qDecks[n].selected);
+    if (!selectedNames.length) {
+      startQuizSession();
+      return;
+    }
+    await verifySelectedDecks("quiz", selectedNames, () => {
+      rebuildCombinedQuizPool();
+      startQuizSession();
+    });
   }
 
   function startQuizSession() {
@@ -1705,7 +2124,8 @@
         chip.className = `quiz-deck-chip ${d.selected ? "selected" : ""}`;
         chip.innerHTML = `
           <input type="checkbox" ${d.selected ? "checked" : ""} />
-          <span>📄 ${escapeHtml(name)} (${(d.items || []).length} dòng)</span>
+          <span>📄 ${escapeHtml(d.sourceName || name)} (${(d.items || []).length} dòng)</span>
+          <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">🔗</button>
           <button type="button" class="quiz-deck-del" title="Xóa file này">✕</button>
         `;
         const cb = chip.querySelector("input");
@@ -1714,12 +2134,15 @@
           global.LexStorage.saveState(true);
           renderRelationsSetup();
         };
+        chip.querySelector(".quiz-deck-relink").onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          relinkDeckFromPicker(relMode, name);
+        };
         chip.querySelector(".quiz-deck-del").onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          delete store[name];
-          global.LexStorage.saveState(true);
-          renderRelationsSetup();
+          deleteDeckByKind(relMode, name);
         };
         listEl.appendChild(chip);
       });
@@ -1778,22 +2201,35 @@
     }
   }
 
-  async function handleRelationFilesLoad(filesOrFile) {
-    const fileList = filesOrFile instanceof FileList || Array.isArray(filesOrFile) ? Array.from(filesOrFile) : [filesOrFile];
+  async function handleRelationFilesLoad(filesOrEntries) {
+    const rawList = filesOrEntries instanceof FileList || Array.isArray(filesOrEntries)
+      ? Array.from(filesOrEntries)
+      : [filesOrEntries];
+    const entries = rawList.map((x) => (x && x.file ? x : { file: x, handle: null }));
     const state = global.LexStorage.getState();
     const storeKey = getRelDeckStoreKey();
     if (!state[storeKey]) state[storeKey] = {};
 
     let loadedRows = 0;
     let fileCount = 0;
-    for (const file of fileList) {
+    for (const { file, handle } of entries) {
+      if (!file) continue;
       try {
         const items = await global.LexParsers.parseRelationFile(file, relMode);
         if (!items.length) {
           showToast(`"${file.name}" cần tối thiểu 2 cột từ hợp lệ trên mỗi dòng!`, "warn");
           continue;
         }
-        state[storeKey][file.name] = { name: file.name, items, selected: true };
+        state[storeKey][file.name] = {
+          name: file.name,
+          items,
+          selected: true,
+          sourceName: file.name,
+          sourceLastModified: file.lastModified
+        };
+        if (handle) {
+          await global.LexStorage.saveFileHandle(getHandleKey(relMode, file.name), handle);
+        }
         loadedRows += items.length;
         fileCount++;
       } catch (err) {
@@ -1807,6 +2243,76 @@
       const label = relMode === "synonym" ? "đồng nghĩa" : "trái nghĩa";
       showToast(`Đã nạp ${loadedRows} dòng từ ${fileCount} file ${label}!`, "success");
     }
+  }
+
+  async function startRelWithVerify(opts) {
+    const state = global.LexStorage.getState();
+    const store = state[getRelDeckStoreKey()] || {};
+    const selectedNames = Object.keys(store).filter((n) => store[n].selected);
+    if (!selectedNames.length) {
+      startRelationSession(opts);
+      return;
+    }
+    await verifySelectedDecks(relMode, selectedNames, () => {
+      renderRelationsSetup();
+      startRelationSession(opts);
+    });
+  }
+
+  async function resumeRelWithVerify() {
+    const saved = global.LexSRS.getRelActiveSession(relMode);
+    if (!saved) return;
+    const state = global.LexStorage.getState();
+    const store = state[getRelDeckStoreKey()] || {};
+    const names = Object.keys(store);
+    const targetNames = names.filter((n) => store[n].selected);
+    const checkList = targetNames.length ? targetNames : names;
+
+    if (!checkList.length) {
+      openModal({
+        title: "⚠️ Không tìm thấy file nguồn của phiên học dở",
+        bodyHtml: `
+          <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+            Phiên đang học dở: <strong>${escapeHtml(saved.title || "Đồng / Trái nghĩa")}</strong><br><br>
+            <span style="color:#fca5a5;">Không còn file nguồn nào trong danh sách (file có thể đã bị xóa hoặc mất đường dẫn).</span><br><br>
+            Bạn có thể <strong>chọn lại file nguồn</strong> để tiếp tục phiên học dở, hoặc <strong>xóa bỏ</strong> phiên học dở này.
+          </p>`,
+        actions: [
+          {
+            label: "📂 Chọn lại đường dẫn / file",
+            cls: "btn-primary",
+            onClick: () => pickEntriesWithFallback({
+              multiple: true,
+              pickerTypes: PICKER_TYPES_TABLE,
+              fallbackInputId: "input-rel-file",
+              onEntries: async (entries) => {
+                await handleRelationFilesLoad(entries);
+                const updatedStore = global.LexStorage.getState()[getRelDeckStoreKey()] || {};
+                if (Object.keys(updatedStore).length) {
+                  startRelationSession({ resumeSession: saved });
+                }
+              }
+            })
+          },
+          {
+            label: "🗑️ Xóa phiên học dở",
+            cls: "btn-danger",
+            onClick: () => {
+              global.LexSRS.clearRelActiveSession(relMode);
+              renderRelationsSetup();
+              showToast("Đã xóa phiên học dở.", "info");
+            }
+          },
+          { label: "Để sau", cls: "btn-outline" }
+        ]
+      });
+      return;
+    }
+
+    await verifySelectedDecks(relMode, checkList, () => {
+      renderRelationsSetup();
+      startRelationSession({ resumeSession: saved });
+    });
   }
 
   function downloadSampleRelationCsv() {
@@ -2734,22 +3240,89 @@
     // Deck bar controls
     $("deck-select").onchange = (e) => {
       const id = e.target.value;
-      if (id) startTrainer({ sourceType: "deck", deckId: id, studyMode: "daily" });
+      if (id) openVocabDeckWithVerify(id, "daily", false);
     };
-    $("btn-open-vocab-file").onclick = () => $("input-vocab-file").click();
+    $("btn-open-vocab-file").onclick = () => pickEntriesWithFallback({
+      multiple: false,
+      pickerTypes: PICKER_TYPES_VOCAB,
+      fallbackInputId: "input-vocab-file",
+      onEntries: async (entries) => {
+        if (entries[0]) await handleLoadVocabFile(entries[0]);
+      }
+    });
     $("input-vocab-file").onchange = (e) => {
       if (e.target.files[0]) handleLoadVocabFile(e.target.files[0]);
       e.target.value = "";
     };
+    if ($("input-relink-file")) {
+      $("input-relink-file").onchange = async (e) => {
+        const file = e.target.files[0];
+        const cb = pendingRelinkCallback;
+        pendingRelinkCallback = null;
+        e.target.value = "";
+        if (file && typeof cb === "function") {
+          await cb(file);
+        }
+      };
+    }
+    if ($("btn-deck-relink")) {
+      $("btn-deck-relink").onclick = () => {
+        const id = global.LexStorage.getState().active_deck_id;
+        if (id) relinkDeckFromPicker("vocab", id, () => startTrainer({ sourceType: "deck", deckId: id, studyMode: "daily" }));
+      };
+    }
+    if ($("btn-deck-delete")) {
+      $("btn-deck-delete").onclick = () => {
+        const id = global.LexStorage.getState().active_deck_id;
+        if (!id) return;
+        const displayName = getDeckDisplayName("vocab", id);
+        openModal({
+          title: "🗑️ Xác nhận xóa bộ từ",
+          bodyHtml: `<p style="color:#cbd5e1;">Bạn có chắc muốn xóa bộ từ <strong>${escapeHtml(displayName)}</strong> và tiến độ của bộ này khỏi danh sách?</p>`,
+          actions: [
+            {
+              label: "🗑️ Xóa bộ từ",
+              cls: "btn-danger",
+              onClick: async () => {
+                await deleteDeckByKind("vocab", id);
+                showToast(`Đã xóa bộ từ "${displayName}"!`, "info");
+              }
+            },
+            { label: "Hủy", cls: "btn-outline" }
+          ]
+        });
+      };
+    }
+    if ($("btn-vocab-source-check")) {
+      $("btn-vocab-source-check").onclick = () => {
+        const id = global.LexStorage.getState().active_deck_id;
+        if (id) openVocabDeckWithVerify(id, "daily", false);
+      };
+    }
+    if ($("btn-vocab-source-relink")) {
+      $("btn-vocab-source-relink").onclick = () => {
+        const id = global.LexStorage.getState().active_deck_id;
+        if (id) relinkDeckFromPicker("vocab", id, () => startTrainer({ sourceType: "deck", deckId: id, studyMode: "daily" }));
+      };
+    }
+    if ($("btn-vocab-source-delete")) {
+      $("btn-vocab-source-delete").onclick = async () => {
+        const id = global.LexStorage.getState().active_deck_id;
+        if (!id) return;
+        const displayName = getDeckDisplayName("vocab", id);
+        await deleteDeckByKind("vocab", id);
+        showToast(`Đã xóa "${displayName}"!`, "info");
+      };
+    }
     $("btn-deck-limit").onclick = openDailyLimitModal;
     $("btn-deck-review").onclick = openDeckReviewModal;
     $("btn-deck-extra").onclick = () => {
       const id = global.LexStorage.getState().active_deck_id;
       if (!id) {
-        $("input-vocab-file").click();
+        $("btn-open-vocab-file").click();
         return;
       }
-      startTrainer({ sourceType: "deck", deckId: id, studyMode: "daily", extraBatch: true });
+      openVocabDeckWithVerify(id, "daily", true);
     };
     $("btn-deck-reset").onclick = () => {
       const id = global.LexStorage.getState().active_deck_id;
@@ -2799,7 +3372,7 @@
         onConfirm: (clean) => {
           const state = global.LexStorage.getState();
           if (!state.decks[clean]) {
-            state.decks[clean] = { id: clean, name: clean, words: [] };
+            state.decks[clean] = { id: clean, name: clean, words: [], userCreatedEmpty: true };
             state.active_deck_id = clean;
             global.LexStorage.saveState(true);
           }
@@ -2834,7 +3407,14 @@
     });
 
     // Quiz Tab + Inline Quiz Editor Drawer
-    $("btn-quiz-load").onclick = () => $("input-quiz-file").click();
+    $("btn-quiz-load").onclick = () => pickEntriesWithFallback({
+      multiple: true,
+      pickerTypes: PICKER_TYPES_TABLE,
+      fallbackInputId: "input-quiz-file",
+      onEntries: async (entries) => {
+        await handleQuizFileLoad(entries);
+      }
+    });
     $("input-quiz-file").onchange = (e) => {
       if (e.target.files && e.target.files.length) handleQuizFileLoad(e.target.files);
       e.target.value = "";
@@ -2854,7 +3434,7 @@
           const state = global.LexStorage.getState();
           if (!state.quiz_decks) state.quiz_decks = {};
           if (!state.quiz_decks[clean]) {
-            state.quiz_decks[clean] = { name: clean, items: [], selected: true };
+            state.quiz_decks[clean] = { name: clean, items: [], selected: true, userCreatedEmpty: true };
             global.LexStorage.saveState(true);
           }
           quizEditorDeckName = clean;
@@ -2919,7 +3499,7 @@
     $("quiz-num-slider").oninput = (e) => {
       $("quiz-num-val").textContent = e.target.value;
     };
-    $("btn-quiz-start").onclick = startQuizSession;
+    $("btn-quiz-start").onclick = startQuizWithVerify;
     $("btn-quiz-stop").onclick = finishQuizSession;
 
     // Synonyms & Antonyms Tab
@@ -2935,7 +3515,14 @@
     };
     $("btn-rel-mode-syn").onclick = () => setRelationMode("synonym");
     $("btn-rel-mode-ant").onclick = () => setRelationMode("antonym");
-    $("btn-rel-load").onclick = () => $("input-rel-file").click();
+    $("btn-rel-load").onclick = () => pickEntriesWithFallback({
+      multiple: true,
+      pickerTypes: PICKER_TYPES_TABLE,
+      fallbackInputId: "input-rel-file",
+      onEntries: async (entries) => {
+        await handleRelationFilesLoad(entries);
+      }
+    });
     $("input-rel-file").onchange = (e) => {
       if (e.target.files && e.target.files.length) handleRelationFilesLoad(e.target.files);
       e.target.value = "";
@@ -2944,7 +3531,7 @@
     $("btn-rel-limit").onclick = openRelLimitModal;
     $("btn-rel-review").onclick = openRelReviewModal;
     $("btn-rel-extra").onclick = () =>
-      startRelationSession({ sourceType: "daily", studyMode: "daily", extraBatch: true });
+      startRelWithVerify({ sourceType: "daily", studyMode: "daily", extraBatch: true });
     $("btn-rel-reset").onclick = () => {
       const label = relMode === "synonym" ? "Đồng nghĩa" : "Trái nghĩa";
       openModal({
@@ -2964,19 +3551,16 @@
         ]
       });
     };
-    $("btn-rel-resume").onclick = () => {
-      const saved = global.LexSRS.getRelActiveSession(relMode);
-      if (saved) startRelationSession({ resumeSession: saved });
-    };
+    $("btn-rel-resume").onclick = resumeRelWithVerify;
     $("btn-rel-discard").onclick = () => {
       global.LexSRS.clearRelActiveSession(relMode);
       renderRelationsSetup();
       showToast("Đã bỏ phiên học dở.", "info");
     };
     $("btn-rel-start").onclick = () =>
-      startRelationSession({ sourceType: "daily", studyMode: "daily", extraBatch: false });
+      startRelWithVerify({ sourceType: "daily", studyMode: "daily", extraBatch: false });
     $("btn-rel-cram").onclick = () =>
-      startRelationSession({ sourceType: "daily", studyMode: "all" });
+      startRelWithVerify({ sourceType: "daily", studyMode: "all" });
     $("btn-rel-stop").onclick = () => finishRelationSession(true);
     $("btn-rel-speak").onclick = (e) => speakEnglish(relCurrent?.qWord, e);
 
@@ -2998,7 +3582,7 @@
           const storeKey = getRelDeckStoreKey();
           if (!state[storeKey]) state[storeKey] = {};
           if (!state[storeKey][clean]) {
-            state[storeKey][clean] = { name: clean, items: [], selected: true };
+            state[storeKey][clean] = { name: clean, items: [], selected: true, userCreatedEmpty: true };
             global.LexStorage.saveState(true);
           }
           relEditorDeckName = clean;
@@ -3197,6 +3781,28 @@
     }
   }
 
+  async function verifyActiveVocabOnStartup() {
+    const state = global.LexStorage.getState();
+    const activeId = state.active_deck_id;
+    if (!activeId) return;
+    const res = await verifyDeckSource("vocab", activeId, { interactive: false });
+    if (res.status === "broken" || res.status === "missing_data") {
+      openMissingFileModal({
+        kind: "vocab",
+        id: activeId,
+        reason: res.reason,
+        onRecovered: () => startTrainer({ sourceType: "deck", deckId: activeId, studyMode: "daily" })
+      });
+    } else if (res.status === "needs_permission") {
+      showVocabSourceBanner(`🔒 Bộ "${res.name}" có liên kết tới file gốc — bấm "Kiểm tra file gốc" để xác nhận đường dẫn hoặc chọn lại file.`);
+    } else if (res.status === "updated") {
+      renderInitialView();
+      showToast(`Đã tự động cập nhật nội dung mới từ "${res.name}"!`, "info");
+    } else {
+      hideVocabSourceBanner();
+    }
+  }
+
   async function bootstrap() {
     wireEvents();
     // Instant synchronous render (zero empty flash), then sync with IndexedDB if newer data exists
@@ -3207,6 +3813,8 @@
     } else {
       renderStorageStatus();
     }
+
+    await verifyActiveVocabOnStartup();
 
     // Live countdown refresh every second (both Vocab SRS and Relation SRS)
     setInterval(() => {
