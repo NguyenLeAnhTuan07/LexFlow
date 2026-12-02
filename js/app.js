@@ -51,6 +51,8 @@
   let vocabEditorDeckId = null;
   let relEditorDeckName = null;
   let pendingRelinkCallback = null;
+  let autoLogWriteTimer = null;
+  let autoLogWarnedNeedPerm = false;
 
   // Synonyms & Antonyms state
   let relMode = "synonym"; // "synonym" | "antonym"
@@ -229,7 +231,284 @@
       btn.classList.add("btn-primary");
     }
   }
-  global.onLexFlowStorageChange = renderStorageStatus;
+  global.onLexFlowStorageChange = function (meta, markDirty) {
+    renderStorageStatus(meta);
+    if (markDirty) scheduleAutoLogWrite();
+  };
+
+  // ── Auto-Log File Sync (File System Access API) ───────────
+  async function refreshAutoLogUI() {
+    const btn = $("btn-auto-log");
+    const banner = $("auto-log-banner");
+    const bannerText = $("auto-log-banner-text");
+    if (!btn) return;
+
+    const info = await global.LexStorage.getAutoLogInfo();
+    if (!info.linked) {
+      btn.textContent = "📌 Log tự động";
+      btn.className = "btn btn-outline btn-sm";
+      if (banner) banner.classList.add("hidden");
+      return;
+    }
+
+    if (info.permission === "granted") {
+      btn.textContent = `📌 Tự lưu: ${info.name}`;
+      btn.className = "btn btn-success btn-sm";
+      if (banner) banner.classList.add("hidden");
+    } else if (info.permission === "prompt") {
+      btn.textContent = "🔒 Cấp quyền Log tự động";
+      btn.className = "btn btn-amber btn-sm";
+      if (banner && bannerText) {
+        bannerText.textContent = `📌 File Log tự động "${info.name}" đang chờ xác nhận quyền đọc/ghi — bấm để tự nạp & bật đồng bộ hai chiều.`;
+        banner.classList.remove("hidden");
+      }
+    } else {
+      btn.textContent = "⚠️ Lỗi Log tự động";
+      btn.className = "btn btn-danger btn-sm";
+      if (banner) banner.classList.add("hidden");
+    }
+  }
+
+  function scheduleAutoLogWrite() {
+    if (autoLogWriteTimer) clearTimeout(autoLogWriteTimer);
+    autoLogWriteTimer = setTimeout(() => {
+      autoLogWriteTimer = null;
+      flushAutoLogWrite();
+    }, 500);
+  }
+
+  async function flushAutoLogWrite(requestPermission = false) {
+    const res = await global.LexStorage.writeAutoLogNow({ requestPermission });
+    if (res.status === "unlinked") return res;
+    if (res.status === "saved") {
+      autoLogWarnedNeedPerm = false;
+      renderStorageStatus();
+      await refreshAutoLogUI();
+    } else if (res.status === "needs_permission") {
+      if (!autoLogWarnedNeedPerm) {
+        autoLogWarnedNeedPerm = true;
+        await refreshAutoLogUI();
+      }
+    } else if (res.status === "broken") {
+      await refreshAutoLogUI();
+      openMissingAutoLogModal(res.name, res.reason);
+    }
+    return res;
+  }
+
+  function openMissingAutoLogModal(name, reason) {
+    openModal({
+      title: "⚠️ Không mở được file Log tự động",
+      bodyHtml: `
+        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+          File Log tự động: <strong>${escapeHtml(name || "lexflow_auto_log.json")}</strong><br><br>
+          <span style="color:#fca5a5;">${escapeHtml(reason || "Không tìm thấy hoặc không truy cập được file.")}</span><br><br>
+          Dữ liệu trong trình duyệt vẫn còn nguyên. Bạn có thể <strong>chọn lại đường dẫn file Log</strong> hoặc <strong>gỡ liên kết</strong> (nút <code>💾 Lưu Log</code> ngoài vẫn dùng bình thường).
+        </p>`,
+      actions: [
+        {
+          label: "📂 Chọn lại file Log tự động",
+          cls: "btn-primary",
+          onClick: () => pickAutoLogFile()
+        },
+        {
+          label: "🗑️ Gỡ liên kết file này",
+          cls: "btn-danger",
+          onClick: async () => {
+            await global.LexStorage.unbindAutoLogHandle();
+            await refreshAutoLogUI();
+            showToast("Đã gỡ liên kết file Log tự động.", "info");
+          }
+        },
+        { label: "Để sau", cls: "btn-outline" }
+      ]
+    });
+  }
+
+  async function handleAutoLogSyncResult(res, { quietIfInSync = true } = {}) {
+    if (!res || res.status === "unlinked") {
+      await refreshAutoLogUI();
+      return;
+    }
+    if (res.status === "loaded") {
+      renderInitialView();
+      await refreshAutoLogUI();
+      showToast(`📌 Đã tự động nạp Log từ "${res.name}"!`, "success", 3800);
+    } else if (res.status === "pushed") {
+      renderStorageStatus();
+      await refreshAutoLogUI();
+      if (!quietIfInSync) showToast(`📌 Đã ghi tiến độ mới nhất vào "${res.name}"!`, "success");
+    } else if (res.status === "initialized") {
+      renderStorageStatus();
+      await refreshAutoLogUI();
+      showToast(`📌 Đã khởi tạo & liên kết Log tự động "${res.name}"!`, "success");
+    } else if (res.status === "in_sync") {
+      renderStorageStatus();
+      await refreshAutoLogUI();
+      if (!quietIfInSync) showToast(`📌 Dữ liệu đang đồng bộ với "${res.name}"!`, "info");
+    } else if (res.status === "needs_permission") {
+      await refreshAutoLogUI();
+    } else if (res.status === "broken" || res.status === "invalid") {
+      await refreshAutoLogUI();
+      openMissingAutoLogModal(res.name, res.reason);
+    }
+  }
+
+  async function applyExistingAutoLogImport(handle, obj, filename) {
+    await global.LexStorage.importLogObject(obj);
+    await global.LexStorage.bindAutoLogHandle(handle);
+    applyPersonalizationSettings();
+    renderSrsBadges();
+    renderDeckBar();
+    renderQuizDeckList();
+    rebuildCombinedQuizPool();
+    renderRelationsSetup();
+    if (activeTab === "stats") renderStatsTab();
+    const state = global.LexStorage.getState();
+    if (state.active_deck_id && state.decks[state.active_deck_id]) {
+      startTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
+    }
+    await refreshAutoLogUI();
+    showToast(`📌 Đã nạp Log từ "${filename}" và bật tự lưu!`, "success", 4000);
+  }
+
+  async function pickAutoLogFile() {
+    if (!global.LexStorage.supportsAutoLogPicker()) {
+      openModal({
+        title: "ℹ️ Trình duyệt chưa hỗ trợ ghi thẳng vào file",
+        bodyHtml: `
+          <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+            Tính năng tự động ghi đè vào một file trong thư mục yêu cầu <strong>File System Access API</strong> (Chrome, Edge, Brave khi mở qua <code>https://</code> hoặc <code>http://localhost</code>).<br><br>
+            Nếu bạn đang mở trực tiếp qua <code>file://</code> hoặc dùng Firefox, bạn vẫn có thể dùng nút <strong>💾 Lưu Log</strong> và <strong>📂 Nạp Log</strong> như bình thường.
+          </p>`,
+        actions: [{ label: "Đã hiểu", cls: "btn-primary" }]
+      });
+      return;
+    }
+    try {
+      const handle = await global.showSaveFilePicker({
+        suggestedName: "lexflow_auto_log.json",
+        types: [
+          {
+            description: "LexFlow Auto Log (.json)",
+            accept: { "application/json": [".json"] }
+          }
+        ]
+      });
+      const existing = await handle.getFile();
+      if (existing.size > 0) {
+        let parsed = null;
+        try {
+          const obj = JSON.parse(await existing.text());
+          if (obj && typeof obj === "object" && (obj.decks || obj.deck_progress || obj.reviews)) {
+            parsed = obj;
+          }
+        } catch (_) {}
+        if (parsed) {
+          openModal({
+            title: "📌 File Log đã có sẵn dữ liệu",
+            bodyHtml: `
+              <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+                File <strong>${escapeHtml(existing.name)}</strong> đã có sẵn dữ liệu Log của LexFlow.<br><br>
+                Bạn muốn <strong>nạp dữ liệu từ file này vào web</strong> hay <strong>ghi đè tiến độ hiện tại</strong> lên file?
+              </p>`,
+            actions: [
+              {
+                label: "📥 Nạp từ file vào web & bật tự lưu",
+                cls: "btn-primary",
+                onClick: () => applyExistingAutoLogImport(handle, parsed, existing.name)
+              },
+              {
+                label: "💾 Ghi đè tiến độ hiện tại lên file",
+                cls: "btn-amber",
+                onClick: async () => {
+                  await global.LexStorage.bindAutoLogHandle(handle);
+                  await flushAutoLogWrite(true);
+                  showToast(`📌 Đã liên kết & ghi Log vào "${existing.name}"!`, "success", 3800);
+                }
+              },
+              { label: "Hủy", cls: "btn-outline" }
+            ]
+          });
+          return;
+        }
+      }
+      await global.LexStorage.bindAutoLogHandle(handle);
+      const writeRes = await flushAutoLogWrite(true);
+      if (writeRes.status === "saved") {
+        showToast(`📌 Đã bật tự động lưu & nạp Log vào "${handle.name}"!`, "success", 4000);
+      }
+    } catch (err) {
+      if (err && err.name !== "AbortError") {
+        showToast(`Không thể chọn file Log tự động: ${err.message}`, "error", 4200);
+      }
+    }
+  }
+
+  async function openAutoLogManagerModal() {
+    const info = await global.LexStorage.getAutoLogInfo();
+    if (!info.linked) {
+      await pickAutoLogFile();
+      return;
+    }
+    const permText = info.permission === "granted"
+      ? "✅ Đang bật tự động ghi & nạp"
+      : info.permission === "prompt"
+        ? "🔒 Chờ bấm cấp quyền cho phiên mở trình duyệt này"
+        : "⚠️ Mất quyền hoặc không tìm thấy file";
+
+    openModal({
+      title: "📌 Quản lý File Log tự động",
+      bodyHtml: `
+        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+          File đang liên kết: <strong>${escapeHtml(info.name)}</strong><br>
+          Trạng thái: <strong>${permText}</strong><br><br>
+          Mỗi khi bạn học xong hoặc sửa bộ từ, LexFlow sẽ tự động ghi đè vào file này (nút <code>💾 Lưu Log</code> ngoài vẫn dùng độc lập bình thường).
+        </p>`,
+      actions: [
+        {
+          label: info.permission === "prompt" ? "🔓 Cấp quyền & Đồng bộ ngay" : "🔄 Ghi Log vào file ngay",
+          cls: "btn-primary",
+          onClick: async () => {
+            if (info.permission === "prompt") {
+              const res = await global.LexStorage.syncAutoLogOnStartup({ requestPermission: true });
+              await handleAutoLogSyncResult(res, { quietIfInSync: false });
+            } else {
+              const res = await flushAutoLogWrite(true);
+              if (res.status === "saved") showToast(`Đã ghi Log mới nhất vào "${res.name}"!`, "success");
+            }
+          }
+        },
+        {
+          label: "📥 Nạp lại Log từ file này",
+          cls: "btn-outline",
+          onClick: async () => {
+            try {
+              const f = await info.handle.getFile();
+              await handleImportLogFile(f);
+            } catch (err) {
+              openMissingAutoLogModal(info.name, `Không mở được file "${info.name}": ${err.message}`);
+            }
+          }
+        },
+        {
+          label: "📂 Chọn file Log khác",
+          cls: "btn-amber",
+          onClick: () => pickAutoLogFile()
+        },
+        {
+          label: "🗑️ Gỡ liên kết tự động",
+          cls: "btn-danger",
+          onClick: async () => {
+            await global.LexStorage.unbindAutoLogHandle();
+            await refreshAutoLogUI();
+            showToast("Đã tắt tự lưu Log vào file.", "info");
+          }
+        },
+        { label: "Đóng", cls: "btn-outline" }
+      ]
+    });
+  }
 
   // ── Modals ────────────────────────────────────────────────
   function openModal({ title, bodyHtml, actions = [] }) {
@@ -1556,6 +1835,8 @@
         startTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
       }
       await verifyActiveVocabOnStartup();
+      scheduleAutoLogWrite();
+      await refreshAutoLogUI();
       showToast(`Đã nạp thành công Log từ "${file.name}"!`, "success", 4000);
     } catch (err) {
       showToast(`Lỗi đọc file Log: ${err.message}`, "error", 4500);
@@ -3214,9 +3495,24 @@
       if (e.target === $("modal-backdrop")) closeModal();
     };
 
-    // Method B Save / Restore Log + Personalize + Donate buttons
+    // Method B Save / Restore Log + Auto-Log + Personalize + Donate buttons
     $("btn-save-log").onclick = handleSaveLogClick;
     $("btn-load-log").onclick = () => $("input-log-file").click();
+    if ($("btn-auto-log")) $("btn-auto-log").onclick = openAutoLogManagerModal;
+    if ($("btn-autolog-grant")) {
+      $("btn-autolog-grant").onclick = async () => {
+        const res = await global.LexStorage.syncAutoLogOnStartup({ requestPermission: true });
+        await handleAutoLogSyncResult(res, { quietIfInSync: false });
+      };
+    }
+    if ($("btn-autolog-relink")) $("btn-autolog-relink").onclick = pickAutoLogFile;
+    if ($("btn-autolog-unlink")) {
+      $("btn-autolog-unlink").onclick = async () => {
+        await global.LexStorage.unbindAutoLogHandle();
+        await refreshAutoLogUI();
+        showToast("Đã gỡ liên kết file Log tự động.", "info");
+      };
+    }
     $("btn-personalize").onclick = openPersonalizeModal;
     $("btn-donate-header").onclick = openDonateModal;
     $("btn-donate-footer").onclick = openDonateModal;
@@ -3814,6 +4110,8 @@
       renderStorageStatus();
     }
 
+    const autoLogRes = await global.LexStorage.syncAutoLogOnStartup({ requestPermission: false });
+    await handleAutoLogSyncResult(autoLogRes, { quietIfInSync: true });
     await verifyActiveVocabOnStartup();
 
     // Live countdown refresh every second (both Vocab SRS and Relation SRS)

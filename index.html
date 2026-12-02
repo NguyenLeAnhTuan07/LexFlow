@@ -36,6 +36,9 @@
         <button id="btn-load-log" class="btn btn-outline btn-sm" title="Khôi phục tiến độ từ file lexflow_log_*.json">
           📂 Nạp Log
         </button>
+        <button id="btn-auto-log" class="btn btn-outline btn-sm" title="Chọn 1 file .json trong thư mục web (hoặc bất kỳ) để tự động ghi log và tự nạp khi mở lại">
+          📌 Log tự động
+        </button>
         <button id="btn-personalize" class="btn btn-outline btn-sm" title="Cá nhân hóa giao diện, hình nền, phông chữ & âm thanh">
           🎨 Cá nhân hóa
         </button>
@@ -48,6 +51,14 @@
   </header>
 
   <main class="container">
+    <div id="auto-log-banner" class="source-banner hidden" style="margin-top:4px;">
+      <span id="auto-log-banner-text"></span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-autolog-grant" type="button" class="btn btn-primary btn-sm">🔓 Bật &amp; Nạp log tự động</button>
+        <button id="btn-autolog-relink" type="button" class="btn btn-amber btn-sm">📂 Chọn lại file Log</button>
+        <button id="btn-autolog-unlink" type="button" class="btn btn-outline btn-sm">✕ Gỡ liên kết</button>
+      </div>
+    </div>
 
     <!-- ══════════════════════════════════════════════════════ -->
     <!-- TAB 1: LEARN                                          -->

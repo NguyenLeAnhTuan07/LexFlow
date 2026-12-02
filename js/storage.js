@@ -9,11 +9,13 @@
   const DB_VERSION = 2;
   const STORE_NAME = "state_store";
   const HANDLE_STORE_NAME = "file_handles";
+  const AUTO_LOG_HANDLE_KEY = "auto_log:default";
   const STATE_KEY = "lexflow_state_v1";
   const UNSAVED_KEY = "lexflow_unsaved_meta_v1";
 
   let _dbPromise = null;
   let _memoryState = null;
+  let _loadedFromIdb = false;
 
   function cloneDeep(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -212,6 +214,7 @@
 
     let saved = await idbGet(STATE_KEY);
     let loadedFromIdb = Boolean(saved);
+    _loadedFromIdb = loadedFromIdb;
     if (!saved && global.LEXFLOW_SEED_STATE) {
       saved = cloneDeep(global.LEXFLOW_SEED_STATE);
       await idbSet(STATE_KEY, saved);
@@ -241,20 +244,28 @@
       setUnsavedMeta(meta);
     }
     if (typeof global.onLexFlowStorageChange === "function") {
-      global.onLexFlowStorageChange(getUnsavedMeta());
+      global.onLexFlowStorageChange(getUnsavedMeta(), Boolean(markDirty));
     }
   }
 
-  function exportLogFile() {
+  function serializeStateForExport() {
     const state = cloneDeep(getState());
     state.exported_at = new Date().toISOString();
+    return {
+      state,
+      json: JSON.stringify(state, null, 2)
+    };
+  }
+
+  function exportLogFile() {
+    const { state, json } = serializeStateForExport();
 
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
     const filename = `lexflow_log_${stamp}.json`;
 
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json;charset=utf-8" });
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -288,6 +299,135 @@
 
   function supportsFilePicker() {
     return Boolean(typeof global.showOpenFilePicker === "function" && global.isSecureContext);
+  }
+
+  function supportsAutoLogPicker() {
+    return Boolean(typeof global.showSaveFilePicker === "function" && global.isSecureContext);
+  }
+
+  async function getAutoLogInfo() {
+    const rec = await getFileHandleRecord(AUTO_LOG_HANDLE_KEY);
+    if (!rec || !rec.handle) return { linked: false, name: "", permission: "none" };
+    let permission = "prompt";
+    try {
+      permission = await rec.handle.queryPermission({ mode: "readwrite" });
+    } catch (_) {
+      permission = "denied";
+    }
+    return {
+      linked: true,
+      name: rec.name || rec.handle.name || "lexflow_auto_log.json",
+      handle: rec.handle,
+      permission
+    };
+  }
+
+  async function writeAutoLogNow({ requestPermission = false } = {}) {
+    const rec = await getFileHandleRecord(AUTO_LOG_HANDLE_KEY);
+    if (!rec || !rec.handle) return { status: "unlinked" };
+    const name = rec.name || rec.handle.name || "lexflow_auto_log.json";
+    try {
+      let perm = await rec.handle.queryPermission({ mode: "readwrite" });
+      if (perm === "prompt" && requestPermission) {
+        perm = await rec.handle.requestPermission({ mode: "readwrite" });
+      }
+      if (perm !== "granted") {
+        return {
+          status: perm === "prompt" ? "needs_permission" : "broken",
+          name,
+          reason: `Chưa được cấp quyền ghi vào file "${name}".`
+        };
+      }
+      const { state, json } = serializeStateForExport();
+      const writable = await rec.handle.createWritable();
+      await writable.write(json);
+      await writable.close();
+      setUnsavedMeta({ dirtyCount: 0, lastSavedAt: state.exported_at });
+      return { status: "saved", name, savedAt: state.exported_at };
+    } catch (err) {
+      return {
+        status: "broken",
+        name,
+        reason: `Không ghi được vào file "${name}" (${err && err.message ? err.message : "mất đường dẫn hoặc file bị xóa"}).`
+      };
+    }
+  }
+
+  async function syncAutoLogOnStartup({ requestPermission = false } = {}) {
+    const rec = await getFileHandleRecord(AUTO_LOG_HANDLE_KEY);
+    if (!rec || !rec.handle) return { status: "unlinked" };
+    const name = rec.name || rec.handle.name || "lexflow_auto_log.json";
+    try {
+      let perm = await rec.handle.queryPermission({ mode: "readwrite" });
+      if (perm === "prompt" && requestPermission) {
+        perm = await rec.handle.requestPermission({ mode: "readwrite" });
+      }
+      if (perm === "prompt") {
+        return { status: "needs_permission", name };
+      }
+      if (perm !== "granted") {
+        return {
+          status: "broken",
+          name,
+          reason: `Không còn quyền đọc/ghi file Log tự động "${name}".`
+        };
+      }
+
+      const file = await rec.handle.getFile();
+      if (file.size === 0) {
+        await writeAutoLogNow();
+        return { status: "initialized", name: file.name || name };
+      }
+
+      const text = await file.text();
+      let obj;
+      try {
+        obj = JSON.parse(text);
+      } catch (_) {
+        return {
+          status: "invalid",
+          name: file.name || name,
+          reason: `File "${file.name || name}" không phải JSON hợp lệ.`
+        };
+      }
+      if (!obj || typeof obj !== "object" || (!obj.decks && !obj.deck_progress && !obj.reviews)) {
+        return {
+          status: "invalid",
+          name: file.name || name,
+          reason: `File "${file.name || name}" không đúng định dạng Log của LexFlow.`
+        };
+      }
+
+      const fileTime = Date.parse(obj.exported_at || "") || 0;
+      const curTime = Date.parse((getState() && getState().exported_at) || "") || 0;
+      if (!_loadedFromIdb || (fileTime && fileTime > curTime)) {
+        await importLogObject(obj);
+        _loadedFromIdb = true;
+        return { status: "loaded", name: file.name || name };
+      }
+      if (curTime > fileTime) {
+        await writeAutoLogNow();
+        return { status: "pushed", name: file.name || name };
+      }
+      setUnsavedMeta({ dirtyCount: 0, lastSavedAt: getState().exported_at || new Date().toISOString() });
+      return { status: "in_sync", name: file.name || name };
+    } catch (err) {
+      return {
+        status: "broken",
+        name,
+        reason: `Không mở được file Log tự động "${name}" (file có thể đã bị xóa, đổi tên hoặc chuyển sang thư mục khác).`
+      };
+    }
+  }
+
+  async function bindAutoLogHandle(handle) {
+    if (!handle) return null;
+    await saveFileHandle(AUTO_LOG_HANDLE_KEY, handle);
+    return handle.name || "lexflow_auto_log.json";
+  }
+
+  async function unbindAutoLogHandle() {
+    await removeFileHandle(AUTO_LOG_HANDLE_KEY);
   }
 
   async function saveFileHandle(key, handle) {
@@ -395,6 +535,13 @@
     defaultSettings,
     cloneDeep,
     supportsFilePicker,
+    supportsAutoLogPicker,
+    serializeStateForExport,
+    getAutoLogInfo,
+    writeAutoLogNow,
+    syncAutoLogOnStartup,
+    bindAutoLogHandle,
+    unbindAutoLogHandle,
     saveFileHandle,
     getFileHandleRecord,
     removeFileHandle,
