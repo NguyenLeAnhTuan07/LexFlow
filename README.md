@@ -39,9 +39,8 @@ cd LexFlow_Web_Clean
 *(Hoặc bấm **Code ➔ Download ZIP** trên GitHub rồi giải nén).*
 
 ### 2. Mở ứng dụng (1 chạm)
-* **Mọi hệ điều hành:** Click đúp mở trực tiếp file **`index.html`** bằng trình duyệt (Firefox, Chrome, Edge, Brave, Safari...).
-* **Linux:** Chạy `./open_lexflow.sh`.
-* **Windows:** Click đúp `open_lexflow.bat`.
+* **Trên Web (khuyên dùng):** Truy cập trực tiếp bản đã deploy (Vercel / GitHub Pages).
+* **Mọi hệ điều hành (Offline):** Click đúp mở trực tiếp file **`index.html`** bằng trình duyệt (Firefox, Chrome, Edge, Brave, Safari...).
 
 > **Mẹo:** Bạn có thể **kéo & thả** trực tiếp file `.csv`, `.xlsx`, `.apkg` hoặc file sao lưu `lexflow_log_*.json` vào màn hình trình duyệt để nạp nhanh.
 
@@ -120,8 +119,6 @@ LexFlow_Web/
 │   └── initial_state.js         # Dữ liệu khởi tạo sạch (bộ 3000 từ mẫu ở mức 0%)
 ├── samples/                     # Các file CSV mẫu cho Từ vựng, Quiz, Đồng/Trái nghĩa
 ├── assets/icon.png
-├── open_lexflow.sh              # Script mở nhanh cho Linux
-├── open_lexflow.bat             # Script mở nhanh cho Windows
 ├── .gitignore
 ├── LICENSE
 └── README.md

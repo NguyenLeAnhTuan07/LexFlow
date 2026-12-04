@@ -216,6 +216,89 @@
     return _sqlPromise;
   }
 
+  function readAnki21bFieldNames(SQL, dbObj) {
+    const queryFields = (db) => {
+      const res = db.exec("SELECT ntid, ord, name FROM fields;");
+      return res.length ? res[0].values : [];
+    };
+
+    let rows = [];
+    try {
+      rows = queryFields(dbObj.db);
+    } catch (_) {
+      try {
+        dbObj.db.exec("PRAGMA writable_schema = ON;");
+        dbObj.db.exec("UPDATE sqlite_master SET sql = replace(sql, 'COLLATE unicase', '') WHERE sql LIKE '%unicase%';");
+        try {
+          dbObj.db.exec("PRAGMA writable_schema = RESET;");
+          rows = queryFields(dbObj.db);
+        } catch (__) {
+          dbObj.db.exec("PRAGMA writable_schema = OFF;");
+          const patched = dbObj.db.export();
+          dbObj.db.close();
+          dbObj.db = new SQL.Database(patched);
+          rows = queryFields(dbObj.db);
+        }
+      } catch (__) {
+        rows = [];
+      }
+    }
+
+    const grouped = {};
+    for (const [ntid, ord, name] of rows) {
+      const key = Number(ntid);
+      if (Number.isNaN(key)) continue;
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push({ ord: Number(ord) || 0, name: String(name || "").trim().toLowerCase() });
+    }
+    const map = {};
+    for (const [ntid, list] of Object.entries(grouped)) {
+      list.sort((a, b) => a.ord - b.ord);
+      map[ntid] = list.map((f) => f.name);
+    }
+    return map;
+  }
+
+  function mapNoteByFieldNames(parts, fieldNames) {
+    let word = "";
+    let pos = "";
+    let meaningPrimary = "";
+    let meaningFallback = "";
+    let ex = "";
+    let exVi = "";
+
+    const isIgnored = (name) =>
+      ["nhiễu", "distractor", "ảnh", "image", "img", "âm thanh", "audio", "sound", "đục lỗ", "cloze", "ipa", "phonetic", "pronunciation", "classify", "comment", "header", "occlusion"].some((k) => name.includes(k));
+
+    fieldNames.forEach((name, idx) => {
+      if (idx >= parts.length) return;
+      const val = String(parts[idx] || "").trim();
+      if (!val || isIgnored(name)) return;
+
+      if (["translate_example", "dịch ví dụ", "example_translation", "example translation", "nghĩa ví dụ", "nghĩa của ví dụ"].some((k) => name.includes(k))) {
+        if (!exVi) exVi = val;
+      } else if (["từ loại", "part of speech", "word type", "pos", "loại từ", "type"].some((k) => name === k || name.includes(k))) {
+        if (!pos) pos = val;
+      } else if (["từ vựng", "word", "expression", "front", "term", "vocabulary", "vocab"].some((k) => name === k || name.includes(k)) || name === "từ") {
+        if (!word) word = val;
+      } else if (["nghĩa tiếng việt", "vietnamese", "meaning", "nghĩa", "back", "dịch"].some((k) => name.includes(k))) {
+        if (!meaningPrimary) meaningPrimary = val;
+      } else if (["definition", "nghĩa tiếng anh", "english meaning"].some((k) => name.includes(k))) {
+        if (!meaningFallback) meaningFallback = val;
+      } else if (["example", "sentence", "ví dụ"].some((k) => name.includes(k))) {
+        if (!ex) ex = val;
+      }
+    });
+
+    return {
+      word,
+      pos,
+      meaning: meaningPrimary || meaningFallback,
+      ex,
+      exVi
+    };
+  }
+
   async function parseApkgBuffer(arrayBuffer) {
     if (!global.JSZip) {
       throw new Error("Thư viện JSZip chưa được nạp.");
@@ -223,50 +306,56 @@
     const zip = await global.JSZip.loadAsync(arrayBuffer);
     let dbBytes = null;
 
-    if (zip.file("collection.anki21")) {
-      dbBytes = await zip.file("collection.anki21").async("uint8array");
-    } else if (zip.file("collection.anki2")) {
-      dbBytes = await zip.file("collection.anki2").async("uint8array");
-    } else if (zip.file("collection.anki21b")) {
+    // Prefer collection.anki21b (modern Anki 23.10+) because such .apkg files
+    // also include a 1-card stub collection.anki2 ("Please update Anki").
+    if (zip.file("collection.anki21b")) {
       if (!global.fzstd) {
         throw new Error("File Anki dùng nén zstd nhưng thiếu thư viện fzstd.");
       }
       const compressed = await zip.file("collection.anki21b").async("uint8array");
       dbBytes = global.fzstd.decompress(compressed);
+    } else if (zip.file("collection.anki21")) {
+      dbBytes = await zip.file("collection.anki21").async("uint8array");
+    } else if (zip.file("collection.anki2")) {
+      dbBytes = await zip.file("collection.anki2").async("uint8array");
     } else {
       throw new Error("Không tìm thấy cơ sở dữ liệu collection.anki trong file .apkg");
     }
 
     const SQL = await getSqlEngine();
-    const db = new SQL.Database(dbBytes);
+    const dbObj = { db: new SQL.Database(dbBytes) };
 
     let models = {};
-    try {
-      const colRes = db.exec("SELECT models FROM col LIMIT 1;");
-      if (colRes.length && colRes[0].values.length && colRes[0].values[0][0]) {
-        models = JSON.parse(colRes[0].values[0][0]);
-      }
-    } catch (_) {}
-
+    let modelFieldNames = {};
     let notes = [];
     try {
-      const notesRes = db.exec("SELECT id, mid, flds FROM notes ORDER BY id;");
+      try {
+        const colRes = dbObj.db.exec("SELECT models FROM col LIMIT 1;");
+        if (colRes.length && colRes[0].values.length && colRes[0].values[0][0]) {
+          models = JSON.parse(colRes[0].values[0][0]);
+        }
+      } catch (_) {}
+
+      for (const [midStr, m] of Object.entries(models)) {
+        const mid = Number(midStr);
+        if (!Number.isNaN(mid) && m && Array.isArray(m.flds)) {
+          modelFieldNames[mid] = m.flds.map((f) => String(f.name || "").trim().toLowerCase());
+        }
+      }
+
+      if (!Object.keys(modelFieldNames).length) {
+        modelFieldNames = readAnki21bFieldNames(SQL, dbObj);
+      }
+
+      const notesRes = dbObj.db.exec("SELECT id, mid, flds FROM notes ORDER BY id;");
       if (notesRes.length) {
         notes = notesRes[0].values;
       }
     } finally {
-      db.close();
+      dbObj.db.close();
     }
 
     if (!notes.length) return [];
-
-    const modelFieldNames = {};
-    for (const [midStr, m] of Object.entries(models)) {
-      const mid = Number(midStr);
-      if (!Number.isNaN(mid) && m && Array.isArray(m.flds)) {
-        modelFieldNames[mid] = m.flds.map((f) => String(f.name || "").trim().toLowerCase());
-      }
-    }
 
     let vocabCand = 0;
     let sentenceCand = 0;
@@ -341,16 +430,13 @@
         const fieldNames = modelFieldNames[note.mid] || [];
         let word = "", pos = "", meaning = "", ex = "", exVi = "";
 
-        if (parts.length >= 4 && fieldNames.length) {
-          fieldNames.forEach((name, idx) => {
-            if (idx >= parts.length) return;
-            const val = parts[idx];
-            if (["word", "expression", "front", "term", "từ"].some((k) => name.includes(k))) word = val;
-            else if (["pos", "part of speech", "loại", "type"].some((k) => name.includes(k))) pos = val;
-            else if (["meaning", "back", "definition", "nghĩa", "vietnamese", "dịch"].some((k) => name.includes(k))) meaning = val;
-            else if (["translate_example", "dịch ví dụ", "example_translation"].some((k) => name.includes(k))) exVi = val;
-            else if (["example", "sentence", "ví dụ"].some((k) => name.includes(k))) ex = val;
-          });
+        if (parts.length >= 3 && fieldNames.length) {
+          const mapped = mapNoteByFieldNames(parts, fieldNames);
+          word = mapped.word;
+          pos = mapped.pos;
+          meaning = mapped.meaning;
+          ex = mapped.ex;
+          exVi = mapped.exVi;
         }
 
         if (!word || !meaning) {
