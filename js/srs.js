@@ -489,7 +489,7 @@
   // ============================================================
 
   class WordTrainer {
-    constructor({ sourceType, deckId = null, stage = null, studyMode = "daily", extraBatch = false, reviewAll = false }) {
+    constructor({ sourceType, deckId = null, stage = null, studyMode = "daily", extraBatch = false, reviewAll = false, skipFlashcard = null }) {
       this.sourceType = sourceType; // "deck" | "review" | "mistake"
       this.deckId = deckId;
       this.stage = stage;
@@ -525,12 +525,16 @@
         if (!this.batchWords.length) this.sessionStatus = "EMPTY_MISTAKES";
       }
 
-      this.step = STEP_FLASHCARD;
-      this.words = this.batchWords.slice();
+      const skipFc = skipFlashcard !== null
+        ? Boolean(skipFlashcard)
+        : Boolean(state.settings && state.settings.skipFlashcard);
+      this.skippedFlashcard = skipFc;
+      this.step = skipFc ? STEP_MC : STEP_FLASHCARD;
+      this.words = skipFc ? shuffleArray(this.batchWords) : this.batchWords.slice();
       this.stepDoneCount = 0;
       this.current = null;
       this.currentMode = "en_vi";
-      this.currentStyle = "flashcard";
+      this.currentStyle = skipFc ? "multiple_choice" : "flashcard";
 
       this.correctCount = 0;
       this.wrongCount = 0;
@@ -543,15 +547,30 @@
       this.logged = false;
     }
 
+    skipFlashcardStep() {
+      if (this.step !== STEP_FLASHCARD) return false;
+      this.skippedFlashcard = true;
+      this.step = STEP_MC;
+      this.words = shuffleArray(this.batchWords);
+      this.stepDoneCount = 0;
+      this.current = null;
+      this.currentStyle = "multiple_choice";
+      return true;
+    }
+
     getStepInfo() {
       const total = this.batchWords.length;
+      const overallDone = this.skippedFlashcard
+        ? Math.max(0, this.step - STEP_MC) * total + this.stepDoneCount
+        : (this.step - 1) * total + this.stepDoneCount;
+      const overallTotal = total ? (this.skippedFlashcard ? 2 : 3) * total : 1;
       return {
         step: this.step,
         title: STEP_TITLES[this.step] || "",
         doneInStep: this.stepDoneCount,
         totalInStep: total,
-        overallDone: (this.step - 1) * total + this.stepDoneCount,
-        overallTotal: total ? 3 * total : 1,
+        overallDone,
+        overallTotal,
         style: this.currentStyle,
         direction: this.currentMode
       };

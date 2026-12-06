@@ -96,29 +96,86 @@
     return Object.assign(global.LexStorage.defaultSettings(), st.settings || {});
   }
 
+  function parseHexRgb(hex) {
+    const clean = String(hex || "").replace("#", "");
+    const full = clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean;
+    const num = parseInt(full, 16);
+    if (Number.isNaN(num) || full.length !== 6) return { r: 59, g: 130, b: 246 };
+    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  }
+
   function hexToRgba(hex, alpha) {
-    const clean = String(hex || "#3b82f6").replace("#", "");
-    const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
-    if (Number.isNaN(num)) return `rgba(59, 130, 246, ${alpha})`;
-    const r = (num >> 16) & 255;
-    const g = (num >> 8) & 255;
-    const b = num & 255;
+    const { r, g, b } = parseHexRgb(hex);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
+
+  function mixHex(hexA, hexB, weightB = 0.5) {
+    const a = parseHexRgb(hexA);
+    const b = parseHexRgb(hexB);
+    const w = Math.max(0, Math.min(1, weightB));
+    const toHex = (n) => Math.round(n).toString(16).padStart(2, "0");
+    return `#${toHex(a.r * (1 - w) + b.r * w)}${toHex(a.g * (1 - w) + b.g * w)}${toHex(a.b * (1 - w) + b.b * w)}`;
+  }
+
+  function isLightHex(hex) {
+    const { r, g, b } = parseHexRgb(hex);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+  }
+
+  const LIGHT_THEMES = new Set(["light", "sakura", "paper", "mint"]);
+  const CUSTOM_THEME_VARS = [
+    "--bg", "--bg-grad", "--surface", "--surface-2", "--surface-3",
+    "--header-bg", "--border", "--text", "--text-muted",
+    "--glass-surface", "--glass-surface-2", "--glass-border", "--glass-highlight", "--ambient-bg"
+  ];
 
   function applyPersonalizationSettings() {
     const s = getSettings();
     const root = document.documentElement;
-    root.setAttribute("data-theme", s.theme || "midnight");
+    const theme = s.theme || "midnight";
+    const accent = s.accentColor || "#3b82f6";
+    const customBg = s.customBg || "#111827";
+    const customSurface = s.customSurface || "#1f2937";
+    const customText = s.customText || "#f3f4f6";
+    const isLight = theme === "custom" ? isLightHex(customBg) : LIGHT_THEMES.has(theme);
+
+    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-scheme", isLight ? "light" : "dark");
     root.setAttribute("data-font", s.fontFamily || "sans");
     root.setAttribute("data-scale", s.cardScale || "normal");
+    root.setAttribute("data-surface", s.surfaceStyle || "glass");
 
-    const accent = s.accentColor || "#3b82f6";
+    if (theme === "custom") {
+      const s2 = mixHex(customSurface, customText, isLight ? 0.05 : 0.07);
+      const s3 = mixHex(customSurface, customText, isLight ? 0.11 : 0.14);
+      root.style.setProperty("--bg", customBg);
+      root.style.setProperty("--bg-grad", `radial-gradient(circle at top center, ${mixHex(customBg, accent, 0.14)} 0%, ${customBg} 65%)`);
+      root.style.setProperty("--surface", customSurface);
+      root.style.setProperty("--surface-2", s2);
+      root.style.setProperty("--surface-3", s3);
+      root.style.setProperty("--header-bg", hexToRgba(customBg, 0.88));
+      root.style.setProperty("--border", hexToRgba(customText, isLight ? 0.15 : 0.16));
+      root.style.setProperty("--text", customText);
+      root.style.setProperty("--text-muted", mixHex(customText, customBg, 0.36));
+      root.style.setProperty("--glass-surface", hexToRgba(customSurface, isLight ? 0.68 : 0.58));
+      root.style.setProperty("--glass-surface-2", hexToRgba(s2, isLight ? 0.74 : 0.62));
+      root.style.setProperty("--glass-border", hexToRgba(customText, isLight ? 0.12 : 0.13));
+      root.style.setProperty("--glass-highlight", isLight ? "rgba(255, 255, 255, 0.85)" : "rgba(255, 255, 255, 0.08)");
+      root.style.setProperty(
+        "--ambient-bg",
+        `radial-gradient(680px circle at 12% 10%, ${hexToRgba(accent, isLight ? 0.18 : 0.24)}, transparent 58%), ` +
+        `radial-gradient(600px circle at 88% 22%, ${hexToRgba(customSurface, isLight ? 0.25 : 0.3)}, transparent 60%), ${customBg}`
+      );
+    } else {
+      CUSTOM_THEME_VARS.forEach((v) => root.style.removeProperty(v));
+    }
+
     root.style.setProperty("--primary", accent);
     root.style.setProperty("--primary-hover", accent);
     root.style.setProperty("--primary-soft", hexToRgba(accent, 0.18));
     root.style.setProperty("--bg-overlay", String(s.bgOverlay ?? 0.78));
     root.style.setProperty("--bg-blur", `${s.bgBlur ?? 4}px`);
+    root.style.setProperty("--ui-blur", `${Number(s.uiBlur ?? 16)}px`);
 
     const layer = $("bg-wallpaper-layer");
     if (s.bgImage) {
@@ -182,11 +239,24 @@
     } catch (_) {}
   }
 
-  function speakEnglish(text, e, force = true) {
+  async function speakEnglish(text, e, force = true) {
     if (e) e.stopPropagation();
     const s = getSettings();
     if (!force && !s.autoSpeak) return;
-    if (!text || !global.speechSynthesis) return;
+    if (!text) return;
+
+    const preferredAccent = s.ttsLang === "en-GB" ? "UK" : "US";
+    const voices = global.speechSynthesis && typeof global.speechSynthesis.getVoices === "function"
+      ? global.speechSynthesis.getVoices()
+      : [];
+
+    // If OS has no Web Speech voices (e.g. Linux without TTS), try real-human dictionary audio first
+    if ((!global.speechSynthesis || !voices.length) && global.LexDict) {
+      const played = await global.LexDict.trySpeakWithDictAudio(text, preferredAccent);
+      if (played) return;
+    }
+
+    if (!global.speechSynthesis) return;
     try {
       global.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(String(text));
@@ -208,14 +278,18 @@
   function renderStorageStatus(meta) {
     const m = meta || global.LexStorage.getUnsavedMeta();
     const pill = $("log-status-pill");
+    const dot = $("log-status-dot");
     const btn = $("btn-save-log");
     if (!pill || !btn) return;
 
     if (m.dirtyCount > 0) {
       pill.className = "log-status-pill dirty";
       pill.textContent = `🟡 Chưa xuất file (+${m.dirtyCount} thay đổi)`;
-      btn.classList.remove("btn-outline");
-      btn.classList.add("btn-amber");
+      if (dot) dot.className = "status-dot dirty";
+      if (!btn.classList.contains("menu-item")) {
+        btn.classList.remove("btn-outline", "btn-primary");
+        btn.classList.add("btn-amber");
+      }
     } else {
       pill.className = "log-status-pill clean";
       let timeTxt = "";
@@ -227,8 +301,11 @@
         }
       }
       pill.textContent = `✅ Log đã sao lưu${timeTxt}`;
-      btn.classList.remove("btn-amber");
-      btn.classList.add("btn-primary");
+      if (dot) dot.className = "status-dot clean";
+      if (!btn.classList.contains("menu-item")) {
+        btn.classList.remove("btn-amber");
+        btn.classList.add("btn-primary");
+      }
     }
   }
   global.onLexFlowStorageChange = function (meta, markDirty) {
@@ -242,29 +319,30 @@
     const banner = $("auto-log-banner");
     const bannerText = $("auto-log-banner-text");
     if (!btn) return;
+    const isMenu = btn.classList.contains("menu-item");
 
     const info = await global.LexStorage.getAutoLogInfo();
     if (!info.linked) {
       btn.textContent = "📌 Log tự động";
-      btn.className = "btn btn-outline btn-sm";
+      btn.className = isMenu ? "menu-item" : "btn btn-outline btn-sm";
       if (banner) banner.classList.add("hidden");
       return;
     }
 
     if (info.permission === "granted") {
       btn.textContent = `📌 Tự lưu: ${info.name}`;
-      btn.className = "btn btn-success btn-sm";
+      btn.className = isMenu ? "menu-item menu-item-primary" : "btn btn-success btn-sm";
       if (banner) banner.classList.add("hidden");
     } else if (info.permission === "prompt") {
       btn.textContent = "🔒 Cấp quyền Log tự động";
-      btn.className = "btn btn-amber btn-sm";
+      btn.className = isMenu ? "menu-item menu-item-primary" : "btn btn-amber btn-sm";
       if (banner && bannerText) {
         bannerText.textContent = `📌 File Log tự động "${info.name}" đang chờ xác nhận quyền đọc/ghi — bấm để tự nạp & bật đồng bộ hai chiều.`;
         banner.classList.remove("hidden");
       }
     } else {
       btn.textContent = "⚠️ Lỗi Log tự động";
-      btn.className = "btn btn-danger btn-sm";
+      btn.className = isMenu ? "menu-item menu-item-danger" : "btn btn-danger btn-sm";
       if (banner) banner.classList.add("hidden");
     }
   }
@@ -300,7 +378,7 @@
     openModal({
       title: "⚠️ Không mở được file Log tự động",
       bodyHtml: `
-        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+        <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File Log tự động: <strong>${escapeHtml(name || "lexflow_auto_log.json")}</strong><br><br>
           <span style="color:#fca5a5;">${escapeHtml(reason || "Không tìm thấy hoặc không truy cập được file.")}</span><br><br>
           Dữ liệu trong trình duyệt vẫn còn nguyên. Bạn có thể <strong>chọn lại đường dẫn file Log</strong> hoặc <strong>gỡ liên kết</strong> (nút <code>💾 Lưu Log</code> ngoài vẫn dùng bình thường).
@@ -377,7 +455,7 @@
       openModal({
         title: "ℹ️ Trình duyệt chưa hỗ trợ ghi thẳng vào file",
         bodyHtml: `
-          <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+          <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
             Tính năng tự động ghi đè vào một file trong thư mục yêu cầu <strong>File System Access API</strong> (<code>showSaveFilePicker</code>), hiện chỉ hoạt động khi mở qua <code>https://</code> (như GitHub Pages) hoặc <code>http://localhost</code>.<br><br>
             <strong>Lưu ý cho Brave / Brave Origin:</strong> mặc định Brave tắt API này — bạn cần vào <code>brave://flags/#file-system-access-api</code> chuyển sang <strong>Enabled</strong> rồi Relaunch trình duyệt (và không mở qua <code>file://</code>).<br><br>
             Nếu bạn đang mở qua <code>file://</code> hoặc dùng Firefox, vẫn dùng <strong>💾 Lưu Log</strong> và <strong>📂 Nạp Log</strong> bình thường.
@@ -409,7 +487,7 @@
           openModal({
             title: "📌 File Log đã có sẵn dữ liệu",
             bodyHtml: `
-              <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+              <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
                 File <strong>${escapeHtml(existing.name)}</strong> đã có sẵn dữ liệu Log của LexFlow.<br><br>
                 Bạn muốn <strong>nạp dữ liệu từ file này vào web</strong> hay <strong>ghi đè tiến độ hiện tại</strong> lên file?
               </p>`,
@@ -461,7 +539,7 @@
     openModal({
       title: "📌 Quản lý File Log tự động",
       bodyHtml: `
-        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+        <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File đang liên kết: <strong>${escapeHtml(info.name)}</strong><br>
           Trạng thái: <strong>${permText}</strong><br><br>
           Mỗi khi bạn học xong hoặc sửa bộ từ, LexFlow sẽ tự động ghi đè vào file này (nút <code>💾 Lưu Log</code> ngoài vẫn dùng độc lập bình thường).
@@ -509,6 +587,169 @@
         { label: "Đóng", cls: "btn-outline" }
       ]
     });
+  }
+
+  // ── Dictionary Lookup Modal (Free Dictionary API + Cambridge/Oxford) ──
+  function getCurrentStudyWord() {
+    if (activeTab === "learn" && trainer && trainer.current && !sessionCompleted) {
+      return trainer.current.en || "";
+    }
+    if (activeTab === "relations" && !$("rel-play-area").classList.contains("hidden") && relCurrent) {
+      return relCurrent.qWord || "";
+    }
+    return "";
+  }
+
+  function renderDictionaryResult(res) {
+    const body = $("dict-result-body");
+    const camLink = $("dict-link-cambridge");
+    const oxfLink = $("dict-link-oxford");
+    if (!body) return;
+
+    const links = res || global.LexDict.buildExternalLinks("");
+    if (camLink) camLink.href = links.cambridgeUrl;
+    if (oxfLink) oxfLink.href = links.oxfordUrl;
+
+    if (!res || res.empty) {
+      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">Nhập một từ tiếng Anh ở ô phía trên rồi nhấn <strong>Enter</strong> hoặc <strong>🔍 Tra</strong> để xem IPA, phát âm giọng thật và định nghĩa.</p>`;
+      return;
+    }
+
+    if (!res.found) {
+      const msg = res.offline
+        ? res.error
+        : `Không tìm thấy mục từ <strong>"${escapeHtml(res.word)}"</strong> trong Free Dictionary API (có thể là cụm từ dài hoặc dạng biến thể).`;
+      body.innerHTML = `
+        <div class="dict-meaning-block">
+          <p style="color:#fca5a5;font-size:0.9rem;margin-bottom:6px;">${msg}</p>
+          <p style="color:var(--text-muted);font-size:0.84rem;">Bạn có thể bấm 2 nút <strong>Cambridge</strong> hoặc <strong>Oxford</strong> phía trên để tra trực tiếp từ này trên từ điển chuẩn.</p>
+        </div>`;
+      return;
+    }
+
+    const ipaBadges = [];
+    const audioButtons = [];
+    const seenIpaText = new Set();
+    res.phonetics.forEach((p) => {
+      if (p.text && !seenIpaText.has(p.text)) {
+        seenIpaText.add(p.text);
+        ipaBadges.push(`<span class="dict-ipa">${escapeHtml(p.text)}</span>`);
+      }
+      if (p.audio) {
+        const label = p.accent ? `🔊 ${p.accent}` : "🔊 Nghe";
+        audioButtons.push(`<button type="button" class="dict-audio-btn" data-audio="${escapeHtml(p.audio)}">${label}</button>`);
+      }
+    });
+
+    const meaningsHtml = res.meanings
+      .map((m) => {
+        const defs = m.definitions
+          .map((d) => `
+            <li>
+              <div>${escapeHtml(d.definition)}</div>
+              ${d.example ? `<div class="dict-def-ex">"${escapeHtml(d.example)}"</div>` : ""}
+            </li>`)
+          .join("");
+        return `
+          <div class="dict-meaning-block">
+            ${m.partOfSpeech ? `<span class="dict-pos-tag">${escapeHtml(m.partOfSpeech)}</span>` : ""}
+            <ol class="dict-def-list">${defs}</ol>
+          </div>`;
+      })
+      .join("");
+
+    const synHtml = res.synonyms.length
+      ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Đồng nghĩa:</span>${res.synonyms
+          .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
+          .join("")}</div>`
+      : "";
+    const antHtml = res.antonyms.length
+      ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Trái nghĩa:</span>${res.antonyms
+          .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
+          .join("")}</div>`
+      : "";
+
+    body.innerHTML = `
+      <div class="dict-head">
+        <span class="dict-headword">${escapeHtml(res.word)}</span>
+        ${ipaBadges.join("")}
+        ${audioButtons.join("")}
+      </div>
+      ${meaningsHtml}
+      ${synHtml}
+      ${antHtml}
+    `;
+
+    body.querySelectorAll(".dict-audio-btn").forEach((btn) => {
+      btn.onclick = () => global.LexDict.playAudioUrl(btn.dataset.audio);
+    });
+    body.querySelectorAll(".dict-word-chip").forEach((chip) => {
+      chip.onclick = () => {
+        const w = chip.dataset.lookup;
+        if ($("dict-search-input")) $("dict-search-input").value = w;
+        runDictionarySearch(w);
+      };
+    });
+  }
+
+  async function runDictionarySearch(rawWord) {
+    const body = $("dict-result-body");
+    const camLink = $("dict-link-cambridge");
+    const oxfLink = $("dict-link-oxford");
+    const clean = global.LexDict.cleanLookupQuery(rawWord);
+    const links = global.LexDict.buildExternalLinks(clean);
+    if (camLink) camLink.href = links.cambridgeUrl;
+    if (oxfLink) oxfLink.href = links.oxfordUrl;
+
+    if (!clean) {
+      renderDictionaryResult({ empty: true, ...links });
+      return;
+    }
+    if (body) {
+      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">⏳ Đang tra từ <strong>"${escapeHtml(clean)}"</strong>...</p>`;
+    }
+    const res = await global.LexDict.lookup(clean);
+    if (!isModalOpen() || !$("dict-result-body")) return;
+    renderDictionaryResult(res);
+  }
+
+  function openDictionaryModal(initialWord = "", e = null) {
+    if (e) e.stopPropagation();
+    if (!global.LexDict) return;
+    const clean = global.LexDict.cleanLookupQuery(initialWord);
+    const links = global.LexDict.buildExternalLinks(clean);
+
+    openModal({
+      title: "📖 Tra từ điển nhanh",
+      bodyHtml: `
+        <div class="dict-search-row">
+          <input id="dict-search-input" type="text" class="text-input" value="${escapeHtml(clean)}" placeholder="Nhập từ tiếng Anh cần tra..." autocomplete="off" spellcheck="false" />
+          <button id="dict-search-btn" type="button" class="btn btn-primary btn-sm">🔍 Tra</button>
+        </div>
+        <div class="dict-ext-links">
+          <a id="dict-link-cambridge" class="dict-ext-link" href="${escapeHtml(links.cambridgeUrl)}" target="_blank" rel="noopener noreferrer">📘 Mở Cambridge Dictionary ↗</a>
+          <a id="dict-link-oxford" class="dict-ext-link" href="${escapeHtml(links.oxfordUrl)}" target="_blank" rel="noopener noreferrer">📕 Mở Oxford Learner's ↗</a>
+        </div>
+        <div id="dict-result-body" class="dict-result-body"></div>
+      `,
+      actions: [{ label: "Đóng (Esc)", cls: "btn-outline" }]
+    });
+
+    setTimeout(() => {
+      const input = $("dict-search-input");
+      const btn = $("dict-search-btn");
+      if (btn) btn.onclick = () => runDictionarySearch(input ? input.value : "");
+      if (input) {
+        input.onkeydown = (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            runDictionarySearch(input.value);
+          }
+        };
+        if (!clean) input.focus();
+      }
+      runDictionarySearch(clean);
+    }, 10);
   }
 
   // ── Modals ────────────────────────────────────────────────
@@ -969,7 +1210,7 @@
     openModal({
       title: "⚠️ Không mở được file đang học",
       bodyHtml: `
-        <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+        <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File / bộ đang học dở: <strong>${escapeHtml(displayName)}</strong><br><br>
           <span style="color:#fca5a5;">${escapeHtml(reason)}</span><br><br>
           Bạn có thể <strong>chọn lại đường dẫn tới file</strong> để tiếp tục học (tiến độ cũ vẫn được giữ nguyên), hoặc <strong>xóa bỏ</strong> mục này khỏi danh sách.
@@ -1197,6 +1438,18 @@
     }
   }
 
+  function onSkipFlashcard() {
+    if (!trainer || sessionCompleted) return;
+    if (trainer.skipFlashcardStep()) {
+      cancelAutoNext();
+      fcFlipped = false;
+      $("flashcard-el").classList.remove("flipped");
+      updateStepBadges(STEP_MC);
+      showToast("Đã bỏ qua Flashcard — chuyển sang Bước 2: Trắc nghiệm!", "info", 2200);
+      nextQuestion();
+    }
+  }
+
   function onMcSelect(choice, btnEl) {
     if (!trainer || trainer.currentStyle !== "multiple_choice" || mcAnswered || waitingForNext) return;
     mcAnswered = true;
@@ -1360,7 +1613,7 @@
     openModal({
       title: "🎉 Đã đạt mục tiêu hôm nay!",
       bodyHtml: `
-        <p style="color:#cbd5e1;font-size:0.92rem;">
+        <p style="color:var(--text-muted);font-size:0.92rem;">
           Bộ từ: <strong>${escapeHtml(deckId)}</strong><br>
           Hôm nay bạn đã hoàn thành <strong>${stats.today_learned}/${stats.daily_limit}</strong> từ mới.<br>
           Tổng tiến độ: <strong>${stats.learned}/${stats.total} từ (${stats.percent}%)</strong>.
@@ -1403,7 +1656,7 @@
 
     openModal({
       title: "🔁 Chọn chế độ ôn tập",
-      bodyHtml: `<p style="color:#94a3b8;font-size:0.9rem;">Ôn lại từ vựng trong bộ <strong>${escapeHtml(deckId)}</strong> theo lộ trình 3 bước:</p>`,
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Ôn lại từ vựng trong bộ <strong>${escapeHtml(deckId)}</strong> theo lộ trình 3 bước:</p>`,
       actions: [
         ...(todayInfo.words.length > 0
           ? [{
@@ -1435,7 +1688,7 @@
     openModal({
       title: "⚙️ Đặt mục tiêu số từ mới mỗi ngày",
       bodyHtml: `
-        <p style="color:#94a3b8;font-size:0.86rem;">Hiện tại: <strong>${stats.daily_limit} từ/ngày</strong></p>
+        <p style="color:var(--text-muted);font-size:0.86rem;">Hiện tại: <strong>${stats.daily_limit} từ/ngày</strong></p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;" id="limit-preset-row">
           ${presets.map((n) => `<button class="btn ${n === stats.daily_limit ? "btn-primary" : "btn-outline"}" data-limit="${n}">${n} từ</button>`).join("")}
         </div>
@@ -1480,7 +1733,7 @@
     const remain = summary.due_time ? `còn ${formatCountdown(summary.due_time)}` : "chưa đến hạn";
     openModal({
       title: "⏰ Ôn tập sớm",
-      bodyHtml: `<p style="color:#cbd5e1;font-size:0.92rem;">
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
         Các từ ở mốc <strong>${STAGE_LABELS[stage]}</strong> (${remain} mới đến hạn).<br><br>
         Bạn có muốn chủ động ôn sớm toàn bộ <strong>${summary.count} từ</strong> này không?
       </p>`,
@@ -1504,9 +1757,9 @@
       .join("");
     openModal({
       title: "⏰ Nhắc ôn tập đến hạn",
-      bodyHtml: `<p style="color:#cbd5e1;font-size:0.92rem;">Bạn có từ vựng đã đến hạn ôn tập theo chu trình SRS:</p>
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">Bạn có từ vựng đã đến hạn ôn tập theo chu trình SRS:</p>
                  <ul style="margin:6px 0 6px 20px;color:#fcd34d;font-size:0.9rem;">${listHtml}</ul>
-                 <p style="color:#94a3b8;font-size:0.85rem;">Chọn một chặng bên dưới để ôn ngay hoặc để sau:</p>`,
+                 <p style="color:var(--text-muted);font-size:0.85rem;">Chọn một chặng bên dưới để ôn ngay hoặc để sau:</p>`,
       actions: [
         ...due.map((s) => ({
           label: `🔔 Ôn ${STAGE_LABELS[s]} (${summary[s].due_count} từ)`,
@@ -1598,11 +1851,18 @@
 
     const themes = [
       { id: "midnight", name: "Midnight", dot: "#161d2f" },
+      { id: "ocean", name: "Ocean", dot: "#0c263a" },
+      { id: "nord", name: "Nord", dot: "#2b3344" },
       { id: "emerald", name: "Emerald", dot: "#0d2b22" },
       { id: "sunset", name: "Sunset", dot: "#2d1822" },
       { id: "rose", name: "Violet", dot: "#291834" },
+      { id: "espresso", name: "Espresso", dot: "#261b14" },
       { id: "amoled", name: "AMOLED", dot: "#000000" },
-      { id: "light", name: "Sáng (Light)", dot: "#f1f5f9" }
+      { id: "light", name: "Sáng (Light)", dot: "#f1f5f9" },
+      { id: "sakura", name: "Sakura", dot: "#fce7f3" },
+      { id: "paper", name: "Giấy ấm", dot: "#f6f1e7" },
+      { id: "mint", name: "Bạc hà", dot: "#dcfce7" },
+      { id: "custom", name: "🎨 Tự chọn", dot: "conic-gradient(#3b82f6, #ec4899, #22c55e, #f59e0b, #3b82f6)" }
     ];
     const accents = ["#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#a855f7", "#06b6d4"];
 
@@ -1629,6 +1889,20 @@
                   <span class="swatch-dot" style="background:${t.dot}"></span><span>${t.name}</span>
                 </button>`).join("")}
             </div>
+            <div id="ps-custom-theme-box" class="form-grid ${s.theme === "custom" ? "" : "hidden"}" style="grid-template-columns:repeat(3, 1fr);margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);">
+              <div class="field-group">
+                <label for="ps-custom-bg">Nền trang</label>
+                <input id="ps-custom-bg" type="color" value="${escapeHtml(s.customBg || "#111827")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+              </div>
+              <div class="field-group">
+                <label for="ps-custom-surface">Nền khung</label>
+                <input id="ps-custom-surface" type="color" value="${escapeHtml(s.customSurface || "#1f2937")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+              </div>
+              <div class="field-group">
+                <label for="ps-custom-text">Màu chữ</label>
+                <input id="ps-custom-text" type="color" value="${escapeHtml(s.customText || "#f3f4f6")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+              </div>
+            </div>
           </div>
 
           <div class="field-group">
@@ -1637,6 +1911,20 @@
               ${accents.map((c) => `
                 <button type="button" class="accent-dot ${s.accentColor === c ? "active" : ""}" data-accent="${c}" style="background:${c}"></button>`).join("")}
               <input id="ps-accent-picker" type="color" value="${escapeHtml(s.accentColor || "#3b82f6")}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
+            </div>
+          </div>
+
+          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+            <div class="field-group">
+              <label>Kiểu nền khung (Surface)</label>
+              <select id="ps-surface-style" class="select-input">
+                <option value="glass" ${(s.surfaceStyle || "glass") === "glass" ? "selected" : ""}>✨ Kính mờ (Frosted Glass)</option>
+                <option value="solid" ${s.surfaceStyle === "solid" ? "selected" : ""}>⬛ Nền đặc (Solid)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Độ mờ kính khung (<span id="ps-ui-blur-val">${Number(s.uiBlur ?? 16)}px</span>)</label>
+              <input id="ps-ui-blur" type="range" min="0" max="32" value="${Number(s.uiBlur ?? 16)}" ${s.surfaceStyle === "solid" ? "disabled" : ""} />
             </div>
           </div>
 
@@ -1709,6 +1997,9 @@
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                 <input id="ps-sfx" type="checkbox" ${s.soundFx ? "checked" : ""} /> Âm thanh phản hồi (Đúng/Sai)
               </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input id="ps-skip-fc" type="checkbox" ${s.skipFlashcard ? "checked" : ""} /> Tự động bỏ qua Flashcard (vào thẳng Trắc nghiệm)
+              </label>
             </div>
           </div>
         </div>`,
@@ -1752,9 +2043,16 @@
         b.onclick = () => {
           document.querySelectorAll("#ps-theme-grid .theme-pill").forEach((x) => x.classList.remove("active"));
           b.classList.add("active");
+          if ($("ps-custom-theme-box")) {
+            $("ps-custom-theme-box").classList.toggle("hidden", b.dataset.theme !== "custom");
+          }
           updateLive({ theme: b.dataset.theme });
         };
       });
+
+      if ($("ps-custom-bg")) $("ps-custom-bg").oninput = (e) => updateLive({ theme: "custom", customBg: e.target.value });
+      if ($("ps-custom-surface")) $("ps-custom-surface").oninput = (e) => updateLive({ theme: "custom", customSurface: e.target.value });
+      if ($("ps-custom-text")) $("ps-custom-text").oninput = (e) => updateLive({ theme: "custom", customText: e.target.value });
 
       document.querySelectorAll("#ps-accent-row .accent-dot").forEach((b) => {
         b.onclick = () => {
@@ -1766,6 +2064,20 @@
       });
 
       $("ps-accent-picker").oninput = (e) => updateLive({ accentColor: e.target.value });
+      if ($("ps-surface-style")) {
+        $("ps-surface-style").onchange = (e) => {
+          const val = e.target.value;
+          if ($("ps-ui-blur")) $("ps-ui-blur").disabled = (val === "solid");
+          updateLive({ surfaceStyle: val });
+        };
+      }
+      if ($("ps-ui-blur")) {
+        $("ps-ui-blur").oninput = (e) => {
+          const v = Number(e.target.value);
+          if ($("ps-ui-blur-val")) $("ps-ui-blur-val").textContent = `${v}px`;
+          updateLive({ uiBlur: v });
+        };
+      }
       $("ps-name").oninput = (e) => updateLive({ userName: e.target.value });
       $("ps-motto").oninput = (e) => updateLive({ motto: e.target.value });
       $("ps-font").onchange = (e) => updateLive({ fontFamily: e.target.value });
@@ -1774,6 +2086,7 @@
       $("ps-autonext").onchange = (e) => updateLive({ autoNextSpeed: e.target.value });
       $("ps-autospeak").onchange = (e) => updateLive({ autoSpeak: e.target.checked });
       $("ps-sfx").onchange = (e) => updateLive({ soundFx: e.target.checked });
+      if ($("ps-skip-fc")) $("ps-skip-fc").onchange = (e) => updateLive({ skipFlashcard: e.target.checked });
 
       $("ps-tts-rate").oninput = (e) => {
         const rate = Number(e.target.value) / 100;
@@ -2554,7 +2867,7 @@
       openModal({
         title: "⚠️ Không tìm thấy file nguồn của phiên học dở",
         bodyHtml: `
-          <p style="color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+          <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
             Phiên đang học dở: <strong>${escapeHtml(saved.title || "Đồng / Trái nghĩa")}</strong><br><br>
             <span style="color:#fca5a5;">Không còn file nguồn nào trong danh sách (file có thể đã bị xóa hoặc mất đường dẫn).</span><br><br>
             Bạn có thể <strong>chọn lại file nguồn</strong> để tiếp tục phiên học dở, hoặc <strong>xóa bỏ</strong> phiên học dở này.
@@ -3454,7 +3767,7 @@
     const logs = state.session_logs || [];
     const tbody = $("logs-table-body");
     if (!logs.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#94a3b8;">Chưa có lịch sử phiên học nào.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Chưa có lịch sử phiên học nào.</td></tr>`;
       return;
     }
     tbody.innerHTML = logs
@@ -3464,11 +3777,11 @@
         const wordPreview = (l.words || []).slice(0, 5).join(", ") + ((l.words || []).length > 5 ? ` (+${l.words.length - 5})` : "");
         return `
           <tr>
-            <td style="white-space:nowrap;color:#94a3b8;">${escapeHtml(dt)}</td>
+            <td style="white-space:nowrap;color:var(--text-muted);">${escapeHtml(dt)}</td>
             <td><strong>${escapeHtml(l.title || l.type)}</strong></td>
             <td>${l.learned_new ? `+${l.learned_new} từ mới` : "Ôn tập"}</td>
             <td>✅ ${l.correct || 0} · ❌ ${l.wrong || 0} (${l.accuracy || 0}%)</td>
-            <td style="color:#cbd5e1;">${escapeHtml(wordPreview || "—")}</td>
+            <td style="color:var(--text-muted);">${escapeHtml(wordPreview || "—")}</td>
           </tr>`;
       })
       .join("");
@@ -3483,8 +3796,56 @@
       .replace(/"/g, "&quot;");
   }
 
+  function closeAllPopovers() {
+    document.querySelectorAll(".popover-menu").forEach((m) => m.classList.add("hidden"));
+    document.querySelectorAll(".popover-wrap > button[aria-expanded]").forEach((b) => {
+      b.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function setupPopover(btnId, menuId) {
+    const btn = $(btnId);
+    const menu = $(menuId);
+    if (!btn || !menu) return;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const willOpen = menu.classList.contains("hidden");
+      closeAllPopovers();
+      if (willOpen) {
+        menu.classList.remove("hidden");
+        btn.setAttribute("aria-expanded", "true");
+      }
+    };
+    menu.addEventListener("click", (e) => {
+      if (e.target.closest(".menu-item")) {
+        closeAllPopovers();
+      }
+    });
+  }
+
   // ── Event Wiring & Bootstrap ──────────────────────────────
   function wireEvents() {
+    setupPopover("btn-log-menu", "log-menu-popover");
+    setupPopover("btn-deck-more", "deck-more-popover");
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".popover-wrap")) closeAllPopovers();
+    });
+
+    // First-time onboarding strip
+    const guideStrip = $("onboarding-strip");
+    const btnDismissGuide = $("btn-dismiss-guide");
+    if (guideStrip) {
+      let dismissed = false;
+      try { dismissed = global.localStorage.getItem("lexflow_guide_dismissed") === "1"; } catch (_) {}
+      if (!dismissed) guideStrip.classList.remove("hidden");
+      if (btnDismissGuide) {
+        btnDismissGuide.onclick = () => {
+          guideStrip.classList.add("hidden");
+          try { global.localStorage.setItem("lexflow_guide_dismissed", "1"); } catch (_) {}
+        };
+      }
+    }
+
     // Tabs
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.onclick = () => switchTab(btn.dataset.tab);
@@ -3514,8 +3875,8 @@
         showToast("Đã gỡ liên kết file Log tự động.", "info");
       };
     }
+    if ($("btn-dict-open")) $("btn-dict-open").onclick = () => openDictionaryModal(getCurrentStudyWord());
     $("btn-personalize").onclick = openPersonalizeModal;
-    $("btn-donate-header").onclick = openDonateModal;
     $("btn-donate-footer").onclick = openDonateModal;
     $("input-log-file").onchange = (e) => {
       if (e.target.files[0]) handleImportLogFile(e.target.files[0]);
@@ -3575,7 +3936,7 @@
         const displayName = getDeckDisplayName("vocab", id);
         openModal({
           title: "🗑️ Xác nhận xóa bộ từ",
-          bodyHtml: `<p style="color:#cbd5e1;">Bạn có chắc muốn xóa bộ từ <strong>${escapeHtml(displayName)}</strong> và tiến độ của bộ này khỏi danh sách?</p>`,
+          bodyHtml: `<p style="color:var(--text-muted);">Bạn có chắc muốn xóa bộ từ <strong>${escapeHtml(displayName)}</strong> và tiến độ của bộ này khỏi danh sách?</p>`,
           actions: [
             {
               label: "🗑️ Xóa bộ từ",
@@ -3626,7 +3987,7 @@
       if (!id) return;
       openModal({
         title: "⚠️ Xác nhận đặt lại tiến độ",
-        bodyHtml: `<p style="color:#cbd5e1;">Đặt lại toàn bộ tiến độ bộ từ <strong>${escapeHtml(id)}</strong> về 0%?</p>`,
+        bodyHtml: `<p style="color:var(--text-muted);">Đặt lại toàn bộ tiến độ bộ từ <strong>${escapeHtml(id)}</strong> về 0%?</p>`,
         actions: [
           {
             label: "Đặt lại",
@@ -3645,9 +4006,13 @@
     // Flashcard & Typing events
     $("flashcard-el").onclick = onFlashcardAction;
     $("btn-fc-action").onclick = onFlashcardAction;
+    if ($("btn-fc-skip")) $("btn-fc-skip").onclick = onSkipFlashcard;
     $("btn-speak-front").onclick = (e) => speakEnglish(trainer?.current?.en, e);
     $("btn-speak-back").onclick = (e) => speakEnglish(trainer?.current?.example || trainer?.current?.en, e);
     $("btn-speak-mc").onclick = (e) => speakEnglish(trainer?.current?.en, e);
+    if ($("btn-dict-front")) $("btn-dict-front").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
+    if ($("btn-dict-back")) $("btn-dict-back").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
+    if ($("btn-dict-mc")) $("btn-dict-mc").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
     $("typing-form").onsubmit = (e) => {
       e.preventDefault();
       onTypingSubmit();
@@ -3860,6 +4225,7 @@
       startRelWithVerify({ sourceType: "daily", studyMode: "all" });
     $("btn-rel-stop").onclick = () => finishRelationSession(true);
     $("btn-rel-speak").onclick = (e) => speakEnglish(relCurrent?.qWord, e);
+    if ($("btn-rel-dict")) $("btn-rel-dict").onclick = (e) => openDictionaryModal(relCurrent?.qWord, e);
 
     // Inline Relation Editor Drawer
     $("btn-toggle-rel-editor").onclick = () => toggleRelEditor();
@@ -3949,6 +4315,7 @@
 
     // Global Keyboard Shortcuts
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllPopovers();
       if (isModalOpen()) {
         if (e.key === "Escape") closeModal();
         return;
@@ -3956,6 +4323,12 @@
 
       const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
       const isInput = tag === "input" || tag === "textarea" || tag === "select";
+
+      if (!isInput && (e.key === "t" || e.key === "T")) {
+        e.preventDefault();
+        openDictionaryModal(getCurrentStudyWord());
+        return;
+      }
 
       // Shortcuts for Synonyms / Antonyms mode
       if (activeTab === "relations" && !$("rel-play-area").classList.contains("hidden")) {

@@ -1,0 +1,218 @@
+/**
+ * dictionary.js — Instant Dictionary Lookup (Free Dictionary API) + Cambridge/Oxford quick links
+ * Also provides real-human MP3 audio fallback when OS Web Speech voices are unavailable.
+ */
+(function (global) {
+  "use strict";
+
+  const API_BASE = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+  const MAX_CACHE = 200;
+  const _cache = new Map();
+  let _activeAudio = null;
+
+  function cleanLookupQuery(raw) {
+    let s = String(raw || "").trim();
+    // Strip trailing POS tags like "(n)", "(adj)" if pasted from a list
+    s = s.replace(/\s*\((n|v|adj|adv|prep|conj|pron|phr|idiom|exp)\.?\)\s*$/i, "");
+    // Trim surrounding punctuation except internal hyphens/apostrophes/spaces
+    s = s.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").replace(/\s+/g, " ").trim();
+    return s;
+  }
+
+  function buildExternalLinks(word) {
+    const clean = cleanLookupQuery(word).toLowerCase();
+    const slug = encodeURIComponent(clean.replace(/\s+/g, "-"));
+    const query = encodeURIComponent(clean);
+    return {
+      cambridgeUrl: clean
+        ? `https://dictionary.cambridge.org/dictionary/english/${slug}`
+        : "https://dictionary.cambridge.org/",
+      oxfordUrl: clean
+        ? `https://www.oxfordlearnersdictionaries.com/definition/english/${slug}`
+        : "https://www.oxfordlearnersdictionaries.com/",
+      cambridgeSearchUrl: clean
+        ? `https://dictionary.cambridge.org/search/english/direct/?q=${query}`
+        : "https://dictionary.cambridge.org/"
+    };
+  }
+
+  function detectAccentFromAudio(url) {
+    const low = String(url || "").toLowerCase();
+    if (/[-_/]us(\.|[-_]|$)/.test(low)) return "US";
+    if (/[-_/](uk|gb)(\.|[-_]|$)/.test(low)) return "UK";
+    if (/[-_/]au(\.|[-_]|$)/.test(low)) return "AU";
+    return "EN";
+  }
+
+  function normalizeApiEntries(entries, queryWord) {
+    const list = Array.isArray(entries) ? entries : [];
+    const headword = (list[0] && list[0].word) || queryWord;
+
+    const phonetics = [];
+    const seenAudio = new Set();
+    const seenIpa = new Set();
+
+    for (const entry of list) {
+      if (entry.phonetic && !seenIpa.has(entry.phonetic)) {
+        seenIpa.add(entry.phonetic);
+        phonetics.push({ text: entry.phonetic, audio: "", accent: "" });
+      }
+      for (const p of entry.phonetics || []) {
+        const text = String(p.text || "").trim();
+        const audio = String(p.audio || "").trim();
+        if (!text && !audio) continue;
+        if (audio && seenAudio.has(audio)) continue;
+        if (audio) seenAudio.add(audio);
+        if (text && !audio && seenIpa.has(text)) continue;
+        if (text) seenIpa.add(text);
+        phonetics.push({
+          text,
+          audio,
+          accent: audio ? detectAccentFromAudio(audio) : ""
+        });
+      }
+    }
+
+    const meanings = [];
+    const allSynonyms = [];
+    const allAntonyms = [];
+    const seenSyn = new Set();
+    const seenAnt = new Set();
+
+    for (const entry of list) {
+      for (const m of entry.meanings || []) {
+        const defs = [];
+        for (const d of m.definitions || []) {
+          if (d.definition) {
+            defs.push({
+              definition: d.definition,
+              example: d.example || ""
+            });
+          }
+          for (const s of d.synonyms || []) {
+            const k = s.toLowerCase();
+            if (!seenSyn.has(k)) { seenSyn.add(k); allSynonyms.push(s); }
+          }
+          for (const a of d.antonyms || []) {
+            const k = a.toLowerCase();
+            if (!seenAnt.has(k)) { seenAnt.add(k); allAntonyms.push(a); }
+          }
+          if (defs.length >= 4) break;
+        }
+        for (const s of m.synonyms || []) {
+          const k = s.toLowerCase();
+          if (!seenSyn.has(k)) { seenSyn.add(k); allSynonyms.push(s); }
+        }
+        for (const a of m.antonyms || []) {
+          const k = a.toLowerCase();
+          if (!seenAnt.has(k)) { seenAnt.add(k); allAntonyms.push(a); }
+        }
+        if (defs.length) {
+          meanings.push({
+            partOfSpeech: m.partOfSpeech || "",
+            definitions: defs
+          });
+        }
+      }
+    }
+
+    const links = buildExternalLinks(headword);
+    return {
+      found: meanings.length > 0 || phonetics.length > 0,
+      word: headword,
+      phonetics,
+      meanings,
+      synonyms: allSynonyms.slice(0, 10),
+      antonyms: allAntonyms.slice(0, 10),
+      ...links
+    };
+  }
+
+  async function lookup(rawWord) {
+    const clean = cleanLookupQuery(rawWord);
+    const links = buildExternalLinks(clean);
+    if (!clean) {
+      return { found: false, word: "", offline: false, empty: true, ...links };
+    }
+
+    const cacheKey = clean.toLowerCase();
+    if (_cache.has(cacheKey)) {
+      return _cache.get(cacheKey);
+    }
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
+
+    try {
+      const resp = await global.fetch(`${API_BASE}${encodeURIComponent(clean.toLowerCase())}`, {
+        signal: controller ? controller.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+
+      if (!resp.ok) {
+        const res = {
+          found: false,
+          word: clean,
+          notFound: resp.status === 404,
+          offline: false,
+          ...links
+        };
+        if (resp.status === 404) {
+          if (_cache.size >= MAX_CACHE) _cache.delete(_cache.keys().next().value);
+          _cache.set(cacheKey, res);
+        }
+        return res;
+      }
+
+      const data = await resp.json();
+      const normalized = normalizeApiEntries(data, clean);
+      if (_cache.size >= MAX_CACHE) _cache.delete(_cache.keys().next().value);
+      _cache.set(cacheKey, normalized);
+      return normalized;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      return {
+        found: false,
+        word: clean,
+        offline: true,
+        error: err && err.name === "AbortError" ? "Quá thời gian kết nối từ điển." : "Không kết nối được API từ điển (kiểm tra mạng).",
+        ...links
+      };
+    }
+  }
+
+  function playAudioUrl(url) {
+    if (!url) return false;
+    try {
+      if (_activeAudio) {
+        _activeAudio.pause();
+        _activeAudio = null;
+      }
+      const audio = new Audio(url);
+      _activeAudio = audio;
+      audio.play().catch(() => {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function trySpeakWithDictAudio(rawWord, preferredAccent = "US") {
+    const clean = cleanLookupQuery(rawWord);
+    if (!clean || clean.split(/\s+/).length > 3) return false;
+    const res = await lookup(clean);
+    if (!res || !res.found || !res.phonetics.length) return false;
+    const audios = res.phonetics.filter((p) => p.audio);
+    if (!audios.length) return false;
+    const match = audios.find((p) => p.accent === preferredAccent) || audios[0];
+    return playAudioUrl(match.audio);
+  }
+
+  global.LexDict = {
+    cleanLookupQuery,
+    buildExternalLinks,
+    lookup,
+    playAudioUrl,
+    trySpeakWithDictAudio
+  };
+})(window);

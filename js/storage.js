@@ -24,18 +24,24 @@
 
   function defaultSettings() {
     return {
-      theme: "midnight",       // midnight | emerald | sunset | rose | amoled | light
+      theme: "midnight",       // midnight | emerald | sunset | rose | amoled | ocean | nord | espresso | light | sakura | paper | mint | custom
+      customBg: "#111827",
+      customSurface: "#1f2937",
+      customText: "#f3f4f6",
       accentColor: "#3b82f6",
       bgImage: "",             // DataURL or URL for custom wallpaper
       bgOverlay: 0.78,         // 0.3 .. 0.95 dark/light readability veil
       bgBlur: 4,               // px blur on wallpaper
       fontFamily: "sans",      // sans | serif | mono
       cardScale: "normal",     // compact | normal | large
+      surfaceStyle: "glass",   // glass | solid
+      uiBlur: 16,              // 0 .. 32 px frosted glass blur
       autoSpeak: true,
       ttsLang: "en-US",        // en-US | en-GB
       ttsRate: 0.95,
       soundFx: true,
       autoNextSpeed: "normal", // fast | normal | slow | manual
+      skipFlashcard: false,
       userName: "",
       motto: ""
     };
