@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LexFlow Web — Học từ vựng phản xạ & SRS</title>
   <link rel="icon" type="image/png" href="assets/icon.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261220f" />
+  <link rel="stylesheet" href="css/styles.css?v=20261220g" />
 </head>
 <body>
   <svg class="ico-sprite" aria-hidden="true" focusable="false">
@@ -1120,15 +1120,12 @@
 
   <!-- ── Pixel Cat Companion Stage ──────────────────────────── -->
   <div id="pet-props-layer" class="pet-props-layer" aria-hidden="false"></div>
-  <div id="pet-stage" class="pet-stage" aria-hidden="false">
-    <canvas id="pet-canvas" class="pet-canvas"></canvas>
-    <button id="pet-hit-toy" type="button" class="pet-hit-target pet-hit-toy hidden" aria-label="Ném đồ chơi cho mèo"></button>
-  </div>
-  <div id="pet-cat-actor" class="pet-cat-actor" role="button" tabindex="0" aria-label="Kéo để di chuyển hoặc bấm để vuốt ve mèo">
+  <div id="pet-cat-actor" class="pet-cat-actor" role="button" tabindex="0" aria-label="Kéo để di chuyển, bấm để vuốt ve, hoặc chuột phải mở menu nhanh">
     <canvas id="pet-cat-canvas" class="pet-cat-canvas"></canvas>
     <div id="pet-tooltip" class="pet-tooltip hidden"></div>
   </div>
   <div id="pet-laser-dot" class="pet-laser-dot hidden" aria-hidden="true"></div>
+  <div id="pet-context-menu" class="pet-context-menu hidden" role="menu" aria-label="Menu nhanh cho mèo"></div>
 
   <!-- ── Offline Libraries + Seed Data + App Scripts ────────── -->
   <script src="libs/jszip.min.js"></script>
@@ -1136,14 +1133,14 @@
   <script src="libs/sql-asm.js"></script>
   <script src="libs/xlsx.full.min.js"></script>
   <script src="data/initial_state.js"></script>
-  <script src="js/storage.js?v=20261220b"></script>
+  <script src="js/storage.js?v=20261220g"></script>
   <script src="js/parsers.js"></script>
   <script src="js/srs.js"></script>
   <script src="js/dictionary.js"></script>
   <script src="js/irregular_verbs.js"></script>
   <script src="js/grammar_data.js"></script>
-  <script src="js/pet_sprites.js?v=20261220b"></script>
-  <script src="js/pet.js?v=20261220f"></script>
-  <script src="js/app.js?v=20261220d"></script>
+  <script src="js/pet_sprites.js?v=20261220g"></script>
+  <script src="js/pet.js?v=20261220g"></script>
+  <script src="js/app.js?v=20261220g"></script>
 </body>
 </html>

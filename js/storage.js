@@ -73,6 +73,7 @@
       mode: "roam", // "roam" | "stay"
       stayX: null,
       stayY: null,
+      avoidCenter: false,
       name: "Mochi",
       breed: "orange",
       coins: 60,
@@ -259,6 +260,7 @@
     }
     pet.stayX = pRaw.stayX !== null && pRaw.stayX !== undefined && Number.isFinite(Number(pRaw.stayX)) ? Number(pRaw.stayX) : null;
     pet.stayY = pRaw.stayY !== null && pRaw.stayY !== undefined && Number.isFinite(Number(pRaw.stayY)) ? Number(pRaw.stayY) : null;
+    pet.avoidCenter = Boolean(pRaw.avoidCenter);
     pet.name = typeof pet.name === "string" && pet.name.trim() ? pet.name.trim().slice(0, 24) : "Mochi";
     pet.breed = typeof pet.breed === "string" && pet.breed ? pet.breed : "orange";
     pet.coins = Math.max(0, Math.floor(Number(pet.coins) || 0));

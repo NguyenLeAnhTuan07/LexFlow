@@ -7,7 +7,6 @@
 (function (global) {
   "use strict";
 
-  const STAGE_HEIGHT = 112;
   const CAT_SCALE = 2; // 36x32 @ 2x = 72x64 crisp pixel cat
   const CAT_W_PX = 36 * CAT_SCALE;
   const CAT_H_PX = 32 * CAT_SCALE;
@@ -31,21 +30,22 @@
 
   // DOM refs
   let _propsLayerEl = null;
-  let _stageEl = null;
-  let _canvas = null;
-  let _ctx = null;
   let _actorEl = null;
   let _catCanvas = null;
   let _catCtx = null;
-  let _hitToy = null;
   let _tooltipEl = null;
   let _laserEl = null;
+  let _ctxMenuEl = null;
 
-  // Draggable prop DOM actors: propId -> { el, canvas, ctx, tooltip, lastKey, w, h }
+  // Draggable prop DOM actors: propId -> { el, canvas, ctx, tooltip, lastKey, lastX, lastY, lastW, lastH, lastOnFloor, lastZ }
   const _propActors = new Map();
   let _draggingPropId = null;
+  let _propsDirty = true;
+  let _cachedStaticProps = [];
+  let _lastDecorFrame = -1;
+  let _lastSleepBedId = undefined;
 
-  // Interactive toy DOM actors: toyId -> { el, canvas, ctx, tooltip, lastKey, w, h }
+  // Interactive toy DOM actors: toyId -> { el, canvas, ctx, tooltip, lastKey, lastTransform, lastW, lastH }
   const _toyActors = new Map();
 
   // Pointer & modifier tracking (for Shift-aimable laser pointer)
@@ -75,14 +75,15 @@
     happyJumpPhase: 0,
     mouseHover: false,
     pendingAction: null,
-    // Drag-and-drop state
+    // Drag-and-drop & render cache state
     pointerDown: false,
     isDragging: false,
     dragStartPX: 0,
     dragStartPY: 0,
     dragStartCX: 0,
     dragStartCY: 0,
-    justDraggedAt: 0
+    justDraggedAt: 0,
+    lastRenderedTransform: ""
   };
 
   // Interactive objects (full-screen 2D physics & hold-to-tease wand)
@@ -539,6 +540,7 @@
         y: onFloor ? null : Math.round(curY)
       };
       global.LexStorage.saveState(true);
+      _propsDirty = true;
       syncPropActors(false, Math.floor(_cat.animTime * 1.8));
     };
 
@@ -546,11 +548,16 @@
     el.addEventListener("pointercancel", endPropDrag);
   }
 
+  function markPropsDirty() {
+    _propsDirty = true;
+  }
+
   function syncPropActors(forceRedraw = false, decorFrame = 0) {
     if (!_propsLayerEl) return;
     const sprites = getSprites();
     if (!sprites) return;
     const props = getPlacedStaticProps();
+    _cachedStaticProps = props;
     const keepIds = new Set(props.map((p) => p.id));
 
     for (const [id, rec] of _propActors.entries()) {
@@ -582,18 +589,39 @@
           ctx: canvas.getContext("2d"),
           tooltip,
           lastKey: "",
-          w: 0,
-          h: 0
+          lastX: null,
+          lastY: null,
+          lastW: -1,
+          lastH: -1,
+          lastOnFloor: null,
+          lastZ: ""
         };
         _propActors.set(p.id, rec);
       }
 
-      rec.el.style.width = `${p.width}px`;
-      rec.el.style.height = `${p.height}px`;
-      rec.el.style.zIndex = String(100 - Math.min(90, Math.round(p.height)));
-      rec.el.classList.toggle("on-floor", p.onFloor);
-      if (_draggingPropId !== p.id) {
-        rec.el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0)`;
+      if (rec.lastW !== p.width) {
+        rec.lastW = p.width;
+        rec.el.style.width = `${p.width}px`;
+      }
+      if (rec.lastH !== p.height) {
+        rec.lastH = p.height;
+        rec.el.style.height = `${p.height}px`;
+      }
+      const zStr = String(100 - Math.min(90, Math.round(p.height)));
+      if (rec.lastZ !== zStr) {
+        rec.lastZ = zStr;
+        rec.el.style.zIndex = zStr;
+      }
+      if (rec.lastOnFloor !== p.onFloor) {
+        rec.lastOnFloor = p.onFloor;
+        rec.el.classList.toggle("on-floor", p.onFloor);
+      }
+      const rx = Math.round(p.x);
+      const ry = Math.round(p.y);
+      if (_draggingPropId !== p.id && (rec.lastX !== rx || rec.lastY !== ry)) {
+        rec.lastX = rx;
+        rec.lastY = ry;
+        rec.el.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
       }
 
       const targetBW = Math.round(p.width * _dpr);
@@ -638,6 +666,7 @@
   function resetPropPositions() {
     const pet = getPet();
     pet.propPositions = {};
+    markPropsDirty();
     syncPropActors(true, Math.floor(_cat.animTime * 1.8));
     global.LexStorage.saveState(true);
     getUI().showToast("Đã xếp lại vị trí mặc định cho toàn bộ đồ trang trí!", "success", 2400);
@@ -1036,13 +1065,19 @@
         _propsLayerEl.appendChild(el);
         if (item.id === "feather_wand") wireWandEvents(el);
         else wirePhysicsToyEvents(el, item.id);
-        rec = { el, canvas, ctx: canvas.getContext("2d"), tooltip, lastKey: "" };
+        rec = { el, canvas, ctx: canvas.getContext("2d"), tooltip, lastKey: "", lastTransform: "", lastW: -1, lastH: -1 };
         _toyActors.set(item.id, rec);
       }
 
       const obj = item.obj;
-      rec.el.style.width = `${obj.w}px`;
-      rec.el.style.height = `${obj.h}px`;
+      if (rec.lastW !== obj.w) {
+        rec.lastW = obj.w;
+        rec.el.style.width = `${obj.w}px`;
+      }
+      if (rec.lastH !== obj.h) {
+        rec.lastH = obj.h;
+        rec.el.style.height = `${obj.h}px`;
+      }
       rec.el.style.zIndex = item.id === "feather_wand" ? "88" : "85";
 
       const isActiveHold = item.id === "feather_wand" ? obj.held : obj.dragging;
@@ -1051,7 +1086,11 @@
           ? Math.sin(_cat.animTime * 18) * 14
           : 0;
         const rot = wig ? ` rotate(${wig.toFixed(1)}deg)` : "";
-        rec.el.style.transform = `translate3d(${Math.round(obj.x)}px, ${Math.round(obj.y)}px, 0)${rot}`;
+        const tf = `translate3d(${Math.round(obj.x)}px, ${Math.round(obj.y)}px, 0)${rot}`;
+        if (rec.lastTransform !== tf) {
+          rec.lastTransform = tf;
+          rec.el.style.transform = tf;
+        }
       }
 
       const bw = Math.round(obj.w * _dpr);
@@ -1196,13 +1235,12 @@
   }
 
   function updateStageVisibility() {
-    if (!_stageEl) return;
     const pet = getPet();
     const isHidden = !pet.enabled;
-    _stageEl.classList.toggle("hidden", isHidden);
     if (_propsLayerEl) _propsLayerEl.classList.toggle("hidden", isHidden);
     if (_actorEl) _actorEl.classList.toggle("hidden", isHidden);
     if (_laserEl && isHidden) _laserEl.classList.add("hidden");
+    if (isHidden || document.body.classList.contains("focus-mode")) closeContextMenu();
     document.body.classList.toggle("pet-active", !isHidden);
 
     if (isHidden || document.hidden || document.body.classList.contains("focus-mode")) {
@@ -1331,6 +1369,7 @@
       }
     }
     pet.lastTickAt = Date.now();
+    markPropsDirty();
     syncFloorToys();
     updateStageVisibility();
     renderFrame();
@@ -1368,6 +1407,7 @@
       }
       pet.placedToys.push(toyId);
     }
+    markPropsDirty();
     syncFloorToys();
     renderFrame();
     global.LexStorage.saveState(true);
@@ -1382,6 +1422,7 @@
     });
     pet.placedToys = placeableIds.slice(0, MAX_PLACED_ITEMS);
     if (!pet.enabled) pet.enabled = true;
+    markPropsDirty();
     syncFloorToys();
     updateStageVisibility();
     renderFrame();
@@ -1394,6 +1435,7 @@
     pet.placedToys = [];
     _cat.sleepingInBedId = null;
     _cat.sleepMultiplier = 1.0;
+    markPropsDirty();
     syncFloorToys();
     renderFrame();
     global.LexStorage.saveState(true);
@@ -1650,11 +1692,29 @@
     if (r < 0.72) {
       const spanX = Math.max(20, bounds.maxX - bounds.minX);
       const spanY = Math.max(20, bounds.maxY - bounds.minY);
-      _cat.targetX = bounds.minX + Math.random() * spanX;
-      // 55% anywhere on screen, 45% in the lower half for natural cozy roaming
-      _cat.targetY = Math.random() < 0.55
-        ? bounds.minY + Math.random() * spanY
-        : bounds.minY + spanY * (0.45 + Math.random() * 0.55);
+      if (pet.avoidCenter && _vw >= 900) {
+        const panel = document.querySelector(".study-panel:not(.hidden)") || document.querySelector(".container");
+        const rect = panel ? panel.getBoundingClientRect() : null;
+        const leftEdge = rect ? rect.left : _vw * 0.21;
+        const rightEdge = rect ? rect.right : _vw * 0.79;
+        const zones = [];
+        if (leftEdge - CAT_W_PX - 12 - bounds.minX >= 48) {
+          zones.push({ x0: bounds.minX, x1: leftEdge - CAT_W_PX - 12, y0: bounds.minY, y1: bounds.maxY });
+        }
+        if (bounds.maxX - (rightEdge + 12) >= 48) {
+          zones.push({ x0: rightEdge + 12, x1: bounds.maxX, y0: bounds.minY, y1: bounds.maxY });
+        }
+        zones.push({ x0: bounds.minX, x1: bounds.maxX, y0: Math.max(bounds.minY, bounds.maxY - 72), y1: bounds.maxY });
+        const z = zones[Math.floor(Math.random() * zones.length)];
+        _cat.targetX = z.x0 + Math.random() * Math.max(8, z.x1 - z.x0);
+        _cat.targetY = z.y0 + Math.random() * Math.max(8, z.y1 - z.y0);
+      } else {
+        _cat.targetX = bounds.minX + Math.random() * spanX;
+        // 55% anywhere on screen, 45% in the lower half for natural cozy roaming
+        _cat.targetY = Math.random() < 0.55
+          ? bounds.minY + Math.random() * spanY
+          : bounds.minY + spanY * (0.45 + Math.random() * 0.55);
+      }
       const dist = Math.hypot(_cat.targetX - _cat.x, _cat.targetY - _cat.y);
       _cat.state = "walk";
       _cat.stateTimer = Math.max(4.5, dist / 66 + 2.0);
@@ -1975,24 +2035,78 @@
     }
   }
 
+  function toggleAvoidCenter() {
+    const pet = getPet();
+    pet.avoidCenter = !pet.avoidCenter;
+    global.LexStorage.saveState(true);
+    getUI().showToast(
+      pet.avoidCenter
+        ? "Mochi sẽ ưu tiên đi quanh viền & đáy màn hình."
+        : "Mochi sẽ tự do dạo chơi toàn màn hình.",
+      "info",
+      2200
+    );
+  }
+
+  function closeContextMenu() {
+    if (_ctxMenuEl) _ctxMenuEl.classList.add("hidden");
+  }
+
+  function openContextMenu(clientX, clientY) {
+    if (!_ctxMenuEl) return;
+    const ui = getUI();
+    const pet = getPet();
+    const lvl = getLevelInfo(pet.xp).level;
+    const hasLaser = pet.ownedToys.includes("laser_pointer");
+    const nextMode = pet.mode === "stay" ? "roam" : "stay";
+    const nextModeLabel = pet.mode === "stay" ? "Cho đi tự do" : "Bảo ngồi im";
+    const sleepLabel = _cat.state === "sleep" ? "Đánh thức" : "Cho đi ngủ";
+
+    _ctxMenuEl.innerHTML = `
+      <div class="pet-ctx-header">${ui.escapeHtml(pet.name)} · Lv.${lvl}</div>
+      <button type="button" class="pet-ctx-btn" data-ctx-act="mode">${ui.ico(nextMode === "stay" ? "pin" : "play")}<span>${nextModeLabel}</span></button>
+      <button type="button" class="pet-ctx-btn" data-ctx-act="sleep">${ui.ico("clock")}<span>${sleepLabel}</span></button>
+      ${hasLaser ? `<button type="button" class="pet-ctx-btn" data-ctx-act="laser">${ui.ico("target")}<span>Chiếu laser</span></button>` : ""}
+      <button type="button" class="pet-ctx-btn" data-ctx-act="avoid">${ui.ico("maximize")}<span>Tránh khung học</span><span class="pet-ctx-tag ${pet.avoidCenter ? "on" : ""}">${pet.avoidCenter ? "Bật" : "Tắt"}</span></button>
+      <div class="pet-ctx-sep"></div>
+      <button type="button" class="pet-ctx-btn" data-ctx-act="hub">${ui.ico("cat")}<span>Cửa hàng &amp; Chăm sóc</span></button>`;
+
+    _ctxMenuEl.classList.remove("hidden");
+    const rect = _ctxMenuEl.getBoundingClientRect();
+    const mx = clamp(Math.round(clientX), 8, Math.max(8, _vw - rect.width - 8));
+    const my = clamp(Math.round(clientY), 8, Math.max(8, _vh - rect.height - 8));
+    _ctxMenuEl.style.transform = `translate3d(${mx}px, ${my}px, 0)`;
+
+    _ctxMenuEl.querySelectorAll("[data-ctx-act]").forEach((btn) => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const act = btn.dataset.ctxAct;
+        closeContextMenu();
+        if (act === "mode") setCommandMode(nextMode);
+        else if (act === "sleep") toggleSleepManual();
+        else if (act === "laser") activateLaser();
+        else if (act === "avoid") toggleAvoidCenter();
+        else if (act === "hub") openPetHubModal("care");
+      };
+    });
+  }
+
   function renderFrame() {
-    if (!_ctx || !_canvas || !_catCtx || !_catCanvas) return;
+    if (!_catCtx || !_catCanvas) return;
     if ((window.innerWidth || 1280) !== _vw || (window.innerHeight || 720) !== _vh) {
       resizeCanvases();
     }
     const sprites = getSprites();
     const pet = getPet();
-    const floorY = STAGE_HEIGHT - FLOOR_BOTTOM_PAD;
-    const floorTop = getFloorCatTop();
-
-    // ── 1. Floor Stage Canvas (Mochi shadow, rolling toys, wind-up mouse, laser)
-    _ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
-    _ctx.clearRect(0, 0, _vw, STAGE_HEIGHT);
-    _ctx.imageSmoothingEnabled = false;
-
-    const staticProps = getPlacedStaticProps();
     const decorFrame = Math.floor(_cat.animTime * 1.8);
-    syncPropActors(false, decorFrame);
+
+    // Only reconcile static props when dirty, decor frame ticks, or sleeping bed changes
+    if (_propsDirty || decorFrame !== _lastDecorFrame || _cat.sleepingInBedId !== _lastSleepBedId) {
+      _propsDirty = false;
+      _lastDecorFrame = decorFrame;
+      _lastSleepBedId = _cat.sleepingInBedId;
+      syncPropActors(false, decorFrame);
+    }
     syncToyActors(false);
 
     // Sync full-screen glowing laser dot
@@ -2004,9 +2118,8 @@
         _laserEl.classList.add("hidden");
       }
     }
-    if (_hitToy) _hitToy.classList.add("hidden");
 
-    // ── 2. Floating Draggable Cat Actor Canvas ──────────────
+    // ── Floating Draggable Cat Actor Canvas ─────────────────
     _catCtx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
     _catCtx.clearRect(0, 0, ACTOR_CANVAS_W, ACTOR_CANVAS_H);
     _catCtx.imageSmoothingEnabled = false;
@@ -2027,13 +2140,17 @@
     const frameIdx = Math.floor(_cat.animTime * (fpsMap[_cat.state] || 5)) % fCount;
     const jumpOffset = _cat.state === "happy" ? Math.max(0, Math.round(Math.sin(_cat.happyJumpPhase) * 6)) : 0;
     const activeSleepSpot = _cat.sleepingInBedId
-      ? staticProps.find((p) => p.id === _cat.sleepingInBedId)
+      ? _cachedStaticProps.find((p) => p.id === _cat.sleepingInBedId)
       : null;
     const sleepLift = activeSleepSpot ? (activeSleepSpot.kind === "house" ? 3 : 6) : 0;
 
-    // Position the DOM actor accurately at (_cat.x, _cat.y)
+    // Position the DOM actor accurately only when rounded coordinates change
     if (_actorEl) {
-      _actorEl.style.transform = `translate3d(${Math.round(_cat.x)}px, ${Math.round(_cat.y)}px, 0)`;
+      const catTf = `translate3d(${Math.round(_cat.x)}px, ${Math.round(_cat.y)}px, 0)`;
+      if (_cat.lastRenderedTransform !== catTf) {
+        _cat.lastRenderedTransform = catTf;
+        _actorEl.style.transform = catTf;
+      }
     }
 
     // Soft paw shadow beneath Mochi anywhere on screen
@@ -2153,15 +2270,6 @@
     _vh = window.innerHeight || 720;
     _dpr = Math.min(2, window.devicePixelRatio || 1);
 
-    if (_canvas && _ctx) {
-      _canvas.width = Math.round(_vw * _dpr);
-      _canvas.height = Math.round(STAGE_HEIGHT * _dpr);
-      _canvas.style.width = `${_vw}px`;
-      _canvas.style.height = `${STAGE_HEIGHT}px`;
-      _ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
-      _ctx.imageSmoothingEnabled = false;
-    }
-
     if (_catCanvas && _catCtx) {
       _catCanvas.width = Math.round(ACTOR_CANVAS_W * _dpr);
       _catCanvas.height = Math.round(ACTOR_CANVAS_H * _dpr);
@@ -2172,7 +2280,9 @@
     }
 
     syncPositionFromMode();
+    markPropsDirty();
     syncPropActors(true, Math.floor(_cat.animTime * 1.8));
+    closeContextMenu();
   }
 
   // ── 4-Tab Care & Shop Modal ───────────────────────────────
@@ -2246,13 +2356,14 @@
                 <button type="button" class="pet-mode-btn ${pet.mode === "roam" ? "active" : ""}" data-pet-mode="roam">Tự do</button>
                 <button type="button" class="pet-mode-btn ${pet.mode === "stay" ? "active" : ""}" data-pet-mode="stay">Ngồi im</button>
               </div>
+              <button type="button" id="btn-pet-avoid-center" class="btn ${pet.avoidCenter ? "btn-soft-primary" : "btn-outline"} btn-sm">${ui.ico("maximize")}<span>Tránh khung học</span></button>
               <button type="button" id="btn-pet-toggle-visible" class="btn btn-ghost-subtle btn-sm">${pet.enabled ? "Ẩn mèo" : "Hiện mèo"}</button>
             </div>
           </div>
         </div>
         <div class="pet-section-heading">Túi đồ ăn hiện có</div>
         ${bagHtml}
-        <p class="pet-reward-hint">Mẹo: Mochi tự do dạo chơi khắp màn hình — chọn <strong>Ngồi im</strong> nếu muốn bé ngoan yên một chỗ, ném đồ chơi/tia laser để dụ bé xuống, hoặc kéo thả vào nhà/đệm để bé ngủ ngay!</p>`;
+        <p class="pet-reward-hint">Mẹo: <strong>Chuột phải vào Mochi</strong> để mở menu lệnh nhanh (Ngồi im, Đi ngủ, Laser, Tránh khung học) hoặc kéo thả bé vào nhà/đệm và đồ chơi!</p>`;
     } else if (_modalTab === "food") {
       paneHtml = `
         <div class="pet-item-grid">
@@ -2441,6 +2552,14 @@
     if (sleepBtn) {
       sleepBtn.onclick = () => {
         toggleSleepManual();
+        renderModalContent();
+      };
+    }
+
+    const avoidBtn = body.querySelector("#btn-pet-avoid-center");
+    if (avoidBtn) {
+      avoidBtn.onclick = () => {
+        toggleAvoidCenter();
         renderModalContent();
       };
     }
@@ -2639,6 +2758,12 @@
     _actorEl.addEventListener("pointerup", endDrag);
     _actorEl.addEventListener("pointercancel", endDrag);
 
+    _actorEl.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY);
+    });
+
     _actorEl.addEventListener("dblclick", (e) => {
       e.stopPropagation();
       if (Date.now() - _cat.justDraggedAt < 350) return;
@@ -2660,6 +2785,7 @@
   function syncFromState() {
     if (!_initialized) return;
     tickNeeds(false);
+    markPropsDirty();
     syncFloorToys();
     syncPositionFromMode();
     renderHeaderPill();
@@ -2672,31 +2798,35 @@
       return;
     }
     _propsLayerEl = document.getElementById("pet-props-layer");
-    _stageEl = document.getElementById("pet-stage");
-    _canvas = document.getElementById("pet-canvas");
     _actorEl = document.getElementById("pet-cat-actor");
     _catCanvas = document.getElementById("pet-cat-canvas");
-    _hitToy = document.getElementById("pet-hit-toy");
     _tooltipEl = document.getElementById("pet-tooltip");
     _laserEl = document.getElementById("pet-laser-dot");
-    if (!_stageEl || !_canvas || !_actorEl || !_catCanvas || !getSprites()) return;
+    _ctxMenuEl = document.getElementById("pet-context-menu");
+    if (!_propsLayerEl || !_actorEl || !_catCanvas || !getSprites()) return;
 
     window.addEventListener("pointermove", (e) => {
       _pointer.x = e.clientX;
       _pointer.y = e.clientY;
       _pointer.shift = !!e.shiftKey;
     }, { passive: true });
+    window.addEventListener("pointerdown", (e) => {
+      if (_ctxMenuEl && !_ctxMenuEl.classList.contains("hidden") && !_ctxMenuEl.contains(e.target)) {
+        closeContextMenu();
+      }
+    }, { passive: true });
     window.addEventListener("keydown", (e) => {
       if (e.key === "Shift") _pointer.shift = true;
+      else if (e.key === "Escape") closeContextMenu();
     }, { passive: true });
     window.addEventListener("keyup", (e) => {
       if (e.key === "Shift") _pointer.shift = false;
     }, { passive: true });
     window.addEventListener("blur", () => {
       _pointer.shift = false;
+      closeContextMenu();
     });
 
-    _ctx = _canvas.getContext("2d");
     _catCtx = _catCanvas.getContext("2d");
     _initialized = true;
 
@@ -2736,14 +2866,8 @@
       mObs.observe(modalBackdrop, { attributes: true, attributeFilter: ["class"] });
     }
 
-    if (_hitToy) {
-      _hitToy.addEventListener("click", (e) => {
-        e.stopPropagation();
-        tossToy();
-      });
-    }
-
     tickNeeds(true);
+    markPropsDirty();
     syncFloorToys();
     syncPropActors(true, 0);
     renderHeaderPill();
