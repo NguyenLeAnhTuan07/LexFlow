@@ -5,11 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LexFlow Web — Học từ vựng phản xạ & SRS</title>
   <link rel="icon" type="image/png" href="assets/icon.png" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=20261220f" />
 </head>
 <body>
+  <svg class="ico-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="ico-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+      <symbol id="ico-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+      <symbol id="ico-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="ico-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+      <symbol id="ico-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+      <symbol id="ico-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+      <symbol id="ico-pin" viewBox="0 0 24 24"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/></symbol>
+      <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="ico-unlock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+      <symbol id="ico-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+      <symbol id="ico-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/><circle cx="5" cy="12" r="1.3"/></symbol>
+      <symbol id="ico-edit" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/></symbol>
+      <symbol id="ico-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.29 1.29L3 12l5.8 1.9a2 2 0 0 1 1.29 1.29L12 21l1.9-5.8a2 2 0 0 1 1.29-1.29L21 12l-5.8-1.9a2 2 0 0 1-1.29-1.29z"/></symbol>
+      <symbol id="ico-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="ico-repeat" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+      <symbol id="ico-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="ico-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="ico-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="ico-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+      <symbol id="ico-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+      <symbol id="ico-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="ico-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+      <symbol id="ico-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></symbol>
+      <symbol id="ico-skip" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></symbol>
+      <symbol id="ico-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+      <symbol id="ico-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+      <symbol id="ico-check-circle" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+      <symbol id="ico-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+      <symbol id="ico-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="ico-file" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></symbol>
+      <symbol id="ico-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+      <symbol id="ico-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+      <symbol id="ico-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="ico-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+      <symbol id="ico-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></symbol>
+      <symbol id="ico-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+      <symbol id="ico-bar-chart" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+      <symbol id="ico-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+      <symbol id="ico-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="ico-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+      <symbol id="ico-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+      <symbol id="ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></symbol>
+      <symbol id="ico-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+      <symbol id="ico-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".8"/><circle cx="17.5" cy="10.5" r=".8"/><circle cx="8.5" cy="7.5" r=".8"/><circle cx="6.5" cy="12.5" r=".8"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.43-.18-.84-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2a5.5 5.5 0 0 0 5.56-5.5C22 6.01 17.46 2 12 2z"/></symbol>
+      <symbol id="ico-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+      <symbol id="ico-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+      <symbol id="ico-coffee" viewBox="0 0 24 24"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></symbol>
+      <symbol id="ico-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+      <symbol id="ico-star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+      <symbol id="ico-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></symbol>
+      <symbol id="ico-wallet" viewBox="0 0 24 24"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></symbol>
+      <symbol id="ico-landmark" viewBox="0 0 24 24"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></symbol>
+      <symbol id="ico-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+      <symbol id="ico-cat" viewBox="0 0 24 24"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3.1-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/></symbol>
+      <symbol id="ico-fish" viewBox="0 0 24 24"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"/><path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"/></symbol>
+      <symbol id="ico-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+    </defs>
+  </svg>
   <div id="bg-wallpaper-layer"></div>
   <div id="bg-wallpaper-overlay"></div>
+  <button id="btn-exit-focus" type="button" class="focus-exit-btn" title="Thoát chế độ tập trung (F hoặc Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-x"></use></svg><span>Thoát Tập trung</span><kbd class="kbd-hint">Esc</kbd></button>
 
   <!-- ── Header ─────────────────────────────────────────────── -->
   <header class="app-header">
@@ -17,20 +79,30 @@
       <div class="brand">
         <img src="assets/icon.png" alt="LexFlow" />
         <span class="brand-title">LexFlow</span>
-        <span id="user-motto-label" class="motto-banner hidden"></span>
+        <button id="header-streak-pill" type="button" class="streak-pill idle" title="Chuỗi ngày học — bấm để xem chi tiết">
+          <svg class="ico ico-flame" aria-hidden="true"><use href="#ico-flame"></use></svg><span id="header-streak-val">0</span>
+        </button>
+        <button id="header-pet-pill" type="button" class="pet-pill" title="Chăm sóc mèo &amp; Cửa hàng Xu cá">
+          <svg class="ico" aria-hidden="true"><use href="#ico-cat"></use></svg>
+          <span id="header-pet-coins">60</span>
+          <span id="header-pet-dot" class="pet-alert-dot hidden" aria-hidden="true"></span>
+        </button>
       </div>
 
       <nav class="nav-tabs" aria-label="Điều hướng chính">
-        <button class="nav-tab active" data-tab="learn">📚 Từ vựng</button>
-        <button class="nav-tab" data-tab="quiz">📝 Trắc nghiệm</button>
-        <button id="nav-tab-relations" class="nav-tab" data-tab="relations">🔗 Đồng/Trái</button>
-        <button id="nav-tab-grammar" class="nav-tab" data-tab="grammar">📐 12 Thì</button>
-        <button class="nav-tab" data-tab="stats">📊 Thống kê</button>
+        <button class="nav-tab active" data-tab="learn">Từ vựng</button>
+        <button class="nav-tab" data-tab="quiz">Trắc nghiệm</button>
+        <button id="nav-tab-relations" class="nav-tab" data-tab="relations">Đồng/Trái</button>
+        <button id="nav-tab-grammar" class="nav-tab" data-tab="grammar">12 Thì</button>
+        <button class="nav-tab" data-tab="stats">Thống kê</button>
       </nav>
 
       <div class="log-controls">
         <button id="btn-dict-open" class="btn btn-soft-primary btn-sm" title="Tra từ điển nhanh &amp; nghe phát âm (phím T)">
-          📖 Tra từ <kbd class="kbd-hint">T</kbd>
+          <svg class="ico" aria-hidden="true"><use href="#ico-search"></use></svg><span>Tra từ</span><kbd class="kbd-hint">T</kbd>
+        </button>
+        <button id="btn-focus-mode" type="button" class="btn btn-outline btn-sm" aria-pressed="false" title="Chế độ tập trung không xao nhãng (phím F)">
+          <svg class="ico" aria-hidden="true"><use href="#ico-maximize"></use></svg><span>Tập trung</span>
         </button>
         <div class="popover-wrap">
           <button id="btn-log-menu" type="button" class="btn btn-outline btn-sm" aria-expanded="false" title="Sao lưu, nạp và đồng bộ file Log">
@@ -40,21 +112,21 @@
           </button>
           <div id="log-menu-popover" class="popover-menu hidden" role="menu">
             <div class="popover-status-row">
-              <span id="log-status-pill" class="log-status-pill clean">✅ Log đã sao lưu</span>
+              <span id="log-status-pill" class="log-status-pill clean"><svg class="ico ico-green" aria-hidden="true"><use href="#ico-check-circle"></use></svg><span>Log đã sao lưu</span></span>
             </div>
             <button id="btn-save-log" type="button" class="menu-item menu-item-primary" title="Xuất file lịch sử học (.json) về máy">
-              💾 Lưu Log ra máy (.json)
+              <svg class="ico" aria-hidden="true"><use href="#ico-save"></use></svg><span>Lưu Log ra máy (.json)</span>
             </button>
             <button id="btn-load-log" type="button" class="menu-item" title="Khôi phục tiến độ từ file lexflow_log_*.json">
-              📂 Nạp Log từ máy
+              <svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Nạp Log từ máy</span>
             </button>
             <button id="btn-auto-log" type="button" class="menu-item" title="Liên kết 1 file .json để tự động lưu và tự nạp">
-              📌 Log tự động
+              <svg class="ico" aria-hidden="true"><use href="#ico-pin"></use></svg><span>Log tự động</span>
             </button>
           </div>
         </div>
         <button id="btn-personalize" class="btn btn-outline btn-sm" title="Cài đặt giao diện, hình nền, âm thanh &amp; tốc độ học">
-          ⚙️ Cài đặt
+          <svg class="ico" aria-hidden="true"><use href="#ico-settings"></use></svg><span>Cài đặt</span>
         </button>
         <input id="input-log-file" type="file" accept=".json,application/json" class="hidden" />
       </div>
@@ -62,12 +134,26 @@
   </header>
 
   <main class="container">
+    <div id="user-greeting-bar" class="user-greeting-bar studio-narrow hidden">
+      <div class="user-greeting-main">
+        <span id="user-name-wrap" class="user-greeting-name-wrap hidden">
+          <svg class="ico ico-accent" aria-hidden="true"><use href="#ico-user"></use></svg>
+          <span id="user-name-label" class="user-greeting-name"></span>
+        </span>
+        <span id="user-greeting-sep" class="user-greeting-sep hidden" aria-hidden="true">·</span>
+        <span id="user-motto-label" class="user-greeting-motto hidden"></span>
+      </div>
+      <button id="btn-edit-profile-quick" type="button" class="btn-ghost-sm user-greeting-edit" title="Chỉnh sửa tên &amp; câu động lực">
+        <svg class="ico" aria-hidden="true"><use href="#ico-edit"></use></svg><span>Sửa</span>
+      </button>
+    </div>
+
     <div id="auto-log-banner" class="source-banner hidden" style="margin-top:4px;">
       <span id="auto-log-banner-text"></span>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button id="btn-autolog-grant" type="button" class="btn btn-primary btn-sm">🔓 Bật &amp; Nạp log tự động</button>
-        <button id="btn-autolog-relink" type="button" class="btn btn-amber btn-sm">📂 Chọn lại file Log</button>
-        <button id="btn-autolog-unlink" type="button" class="btn btn-outline btn-sm">✕ Gỡ liên kết</button>
+        <button id="btn-autolog-grant" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-unlock"></use></svg><span>Bật &amp; Nạp log tự động</span></button>
+        <button id="btn-autolog-relink" type="button" class="btn btn-amber btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Chọn lại file Log</span></button>
+        <button id="btn-autolog-unlink" type="button" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-x"></use></svg><span>Gỡ liên kết</span></button>
       </div>
     </div>
 
@@ -77,63 +163,64 @@
     <section id="tab-learn" class="tab-pane">
 
       <!-- Subtle First-Time Quick Guide (Dismissible) -->
-      <div id="onboarding-strip" class="onboarding-strip hidden">
-        <span>👋 <strong>Cách học 3 bước:</strong> 1. Lật thẻ (<code>Space</code>) ➔ 2. Chọn nghĩa (<code>1–4</code>) ➔ 3. Gõ lại từ. Phím <code>R</code> nghe phát âm, <code>T</code> tra từ điển.</span>
-        <button id="btn-dismiss-guide" type="button" class="btn-ghost-sm">Đã hiểu ✕</button>
+      <div id="onboarding-strip" class="onboarding-strip studio-narrow hidden">
+        <span><svg class="ico ico-amber" aria-hidden="true"><use href="#ico-lightbulb"></use></svg> <strong>Cách học 3 bước:</strong> 1. Lật thẻ (<code>Space</code>) → 2. Chọn nghĩa (<code>1–4</code>) → 3. Gõ lại từ. Phím <code>R</code> nghe, <code>T</code> tra từ, <code>F</code> tập trung.</span>
+        <button id="btn-dismiss-guide" type="button" class="btn-ghost-sm"><span>Đã hiểu</span><svg class="ico" aria-hidden="true"><use href="#ico-x"></use></svg></button>
       </div>
 
       <!-- Deck Bar (Primary deck & actions + More popover) -->
-      <div class="deck-bar">
+      <div class="deck-bar studio-narrow">
         <div class="deck-meta">
           <select id="deck-select" class="select-input" aria-label="Chọn bộ từ"></select>
           <span id="deck-prog-pill" class="deck-stat-pill">0/0 từ</span>
-          <span id="deck-today-pill" class="deck-stat-pill today">🎯 Hôm nay: 0/15</span>
+          <span id="deck-today-pill" class="deck-stat-pill today"><svg class="ico" aria-hidden="true"><use href="#ico-target"></use></svg><span>Hôm nay: 0/15</span></span>
         </div>
         <div class="deck-actions">
-          <button id="btn-open-vocab-file" class="btn btn-outline btn-sm">📂 Mở File</button>
+          <button id="btn-open-vocab-file" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Mở File</span></button>
           <input id="input-vocab-file" type="file" accept=".csv,.xlsx,.xls,.apkg,.txt,.tsv" class="hidden" />
           <input id="input-relink-file" type="file" accept=".csv,.xlsx,.xls,.apkg,.txt,.tsv" class="hidden" />
-          <button id="btn-deck-extra" class="btn btn-outline btn-sm" title="Nạp thêm một lượt từ mới ngoài chỉ tiêu hôm nay">➕ Học thêm</button>
+          <button id="btn-deck-extra" class="btn btn-outline btn-sm" title="Nạp thêm một lượt từ mới ngoài chỉ tiêu hôm nay"><svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg><span>Học thêm</span></button>
           <div class="popover-wrap">
             <button id="btn-deck-more" type="button" class="btn btn-outline btn-sm" aria-expanded="false" title="Thêm công cụ quản lý bộ từ">
-              ⋯ Tùy chọn
+              <svg class="ico" aria-hidden="true"><use href="#ico-more"></use></svg><span>Tùy chọn</span>
             </button>
             <div id="deck-more-popover" class="popover-menu hidden" role="menu">
               <div class="menu-section-label">Quản lý bộ từ</div>
-              <button id="btn-toggle-vocab-editor" type="button" class="menu-item">✏️ Thêm / Tạo file từ</button>
-              <button id="btn-deck-relink" type="button" class="menu-item" title="Chọn lại đường dẫn / file nguồn (giữ nguyên tiến độ)">🔗 Chọn lại file gốc</button>
+              <button id="btn-toggle-vocab-editor" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-edit"></use></svg><span>Thêm / Tạo file từ</span></button>
+              <button id="btn-deck-ai" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Tạo / Chuyển bộ từ bằng AI</span></button>
+              <button id="btn-deck-relink" type="button" class="menu-item" title="Chọn lại đường dẫn / file nguồn (giữ nguyên tiến độ)"><svg class="ico" aria-hidden="true"><use href="#ico-link"></use></svg><span>Chọn lại file gốc</span></button>
               <div class="menu-divider"></div>
               <div class="menu-section-label">Học tập &amp; Chỉ tiêu</div>
-              <button id="btn-deck-limit" type="button" class="menu-item">⚙️ 15 từ/ngày</button>
-              <button id="btn-deck-review" type="button" class="menu-item">🔁 Ôn từ đã học</button>
+              <button id="btn-deck-limit" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-settings"></use></svg><span>15 từ/ngày</span></button>
+              <button id="btn-deck-review" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-repeat"></use></svg><span>Ôn từ đã học</span></button>
               <div class="menu-divider"></div>
-              <button id="btn-deck-reset" type="button" class="menu-item">🔄 Đặt lại tiến độ</button>
-              <button id="btn-deck-delete" type="button" class="menu-item menu-item-danger">🗑️ Xóa bộ từ này</button>
+              <button id="btn-deck-reset" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-refresh"></use></svg><span>Đặt lại tiến độ</span></button>
+              <button id="btn-deck-delete" type="button" class="menu-item menu-item-danger"><svg class="ico" aria-hidden="true"><use href="#ico-trash"></use></svg><span>Xóa bộ từ này</span></button>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Vocab SRS Review Strip -->
-      <div class="srs-bar" aria-label="Ôn tập ngắt quãng SRS Từ vựng">
+      <div class="srs-bar studio-narrow" aria-label="Ôn tập ngắt quãng SRS Từ vựng">
         <div id="srs-card-30min" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">⏱️ 30 phút</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-clock"></use></svg><span>30 phút</span></span>
           <span id="srs-sub-30min" class="srs-card-sub">0 từ</span>
         </div>
         <div id="srs-card-1day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">📅 1 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>1 ngày</span></span>
           <span id="srs-sub-1day" class="srs-card-sub">0 từ</span>
         </div>
         <div id="srs-card-3day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">📆 3 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>3 ngày</span></span>
           <span id="srs-sub-3day" class="srs-card-sub">0 từ</span>
         </div>
         <div id="srs-card-7day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">🗓️ 7 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>7 ngày</span></span>
           <span id="srs-sub-7day" class="srs-card-sub">0 từ</span>
         </div>
         <div id="srs-card-mistake" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">⚠️ Mistakes</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-alert"></use></svg><span>Mistakes</span></span>
           <span id="srs-sub-mistake" class="srs-card-sub">0 từ sai</span>
         </div>
       </div>
@@ -141,22 +228,22 @@
       <div id="vocab-source-banner" class="source-banner hidden">
         <span id="vocab-source-text"></span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btn-vocab-source-check" type="button" class="btn btn-primary btn-sm">🔍 Kiểm tra file gốc</button>
-          <button id="btn-vocab-source-relink" type="button" class="btn btn-amber btn-sm">📂 Chọn lại đường dẫn</button>
-          <button id="btn-vocab-source-delete" type="button" class="btn btn-danger btn-sm">🗑️ Xóa bộ này</button>
+          <button id="btn-vocab-source-check" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-search"></use></svg><span>Kiểm tra file gốc</span></button>
+          <button id="btn-vocab-source-relink" type="button" class="btn btn-amber btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Chọn lại đường dẫn</span></button>
+          <button id="btn-vocab-source-delete" type="button" class="btn btn-danger btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-trash"></use></svg><span>Xóa bộ này</span></button>
         </div>
       </div>
 
-      <!-- Inline Vocab Editor Drawer (toggled by ✏️ Thêm / Tạo file từ) -->
+      <!-- Inline Vocab Editor Drawer (toggled by Thêm / Tạo file từ) -->
       <div id="vocab-editor-drawer" class="hidden">
         <div class="card">
           <div class="card-title">
-            <span>✏️ Tạo file mới &amp; Thêm từ vựng trực tiếp</span>
+            <span><svg class="ico" aria-hidden="true"><use href="#ico-edit"></use></svg><span>Tạo file mới &amp; Thêm từ vựng trực tiếp</span></span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="vocab-deck-select" class="select-input"></select>
-              <button id="btn-ve-new-deck" class="btn btn-primary btn-sm">📄 Tạo file từ mới</button>
-              <button id="btn-ve-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
-              <button id="btn-close-vocab-editor" class="btn btn-outline btn-sm">↩️ Quay lại học</button>
+              <button id="btn-ve-new-deck" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Tạo file từ mới</span></button>
+              <button id="btn-ve-export" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Xuất CSV</span></button>
+              <button id="btn-close-vocab-editor" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-undo"></use></svg><span>Quay lại học</span></button>
             </div>
           </div>
           <div class="form-grid">
@@ -182,14 +269,28 @@
             </div>
           </div>
           <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-            <button id="btn-ve-save" class="btn btn-primary">💾 Lưu từ vào file (Enter ở ô cuối)</button>
+            <button id="btn-ve-save" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="#ico-save"></use></svg><span>Lưu từ vào file (Enter ở ô cuối)</span></button>
           </div>
+          <details id="vocab-ai-prompt-details" class="ai-prompt-box" style="margin-top:12px;margin-bottom:0;">
+            <summary><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Tạo / Chuyển bộ từ vựng từ Word, PDF bằng AI (ChatGPT, Gemini)</span></summary>
+            <div class="ai-prompt-body">
+              <div id="vocab-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
+                <button type="button" class="grammar-chip-btn active" data-vprompt="convert"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Chuyển từ Word / PDF → CSV</span></button>
+                <button type="button" class="grammar-chip-btn" data-vprompt="generate"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Nhờ AI tạo bộ từ mới</span></button>
+              </div>
+              <pre id="vocab-prompt-text" class="ai-prompt-pre"></pre>
+              <div class="ai-prompt-actions">
+                <button id="btn-vocab-copy-prompt" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-copy"></use></svg><span>Sao chép Prompt</span></button>
+                <button id="btn-vocab-paste-ai" type="button" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Dán CSV từ AI vào ngay</span></button>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="card">
           <div class="card-title">
             <span id="vocab-count-label">Danh sách từ trong file</span>
-            <input id="vocab-search-input" type="text" class="text-input" placeholder="🔍 Tìm từ hoặc nghĩa..." style="min-width:240px;" />
+            <input id="vocab-search-input" type="text" class="text-input" placeholder="Tìm từ hoặc nghĩa..." style="min-width:240px;" />
           </div>
           <div class="table-wrap">
             <table>
@@ -210,7 +311,7 @@
       </div>
 
       <!-- Vocab Study Area -->
-      <div id="learn-study-wrap">
+      <div id="learn-study-wrap" class="studio-narrow">
 
       <!-- Main Study Panel (Unified HUD + Stage) -->
       <div class="study-panel">
@@ -223,7 +324,7 @@
               <span class="step-arrow">›</span>
               <span id="step-badge-3" class="step-badge">3. Gõ phản xạ</span>
             </div>
-            <div id="session-stats-line" class="session-stats-line">✅ 0  ❌ 0  |  🎯 0%  |  🔥 0</div>
+            <div id="session-stats-line" class="session-stats-line"><svg class="ico ico-green" aria-hidden="true"><use href="#ico-check"></use></svg><span>0</span> <svg class="ico ico-red" aria-hidden="true"><use href="#ico-x"></use></svg><span>0</span><span class="stat-sep">|</span><svg class="ico ico-accent" aria-hidden="true"><use href="#ico-target"></use></svg><span>0%</span><span class="stat-sep">|</span><svg class="ico ico-amber" aria-hidden="true"><use href="#ico-flame"></use></svg><span>0</span></div>
           </div>
           <div class="progress-track">
             <div id="learn-progress-fill" class="progress-fill"></div>
@@ -246,29 +347,29 @@
           <div class="flashcard-scene">
             <div id="flashcard-el" class="flashcard">
               <div class="fc-face fc-front">
-                <span class="fc-tag">🎴 Mặt trước • Bấm Space hoặc Click để lật</span>
+                <span class="fc-tag">Mặt trước · Space để lật</span>
                 <div id="fc-word" class="fc-word">word</div>
                 <div id="fc-pos" class="fc-pos">(n)</div>
                 <div class="card-action-row">
-                  <button id="btn-speak-front" type="button" class="speak-btn" title="Phát âm (phím R)">🔊 Phát âm [R]</button>
-                  <button id="btn-dict-front" type="button" class="speak-btn" title="Tra từ điển (phím T)">📖 Tra từ [T]</button>
+                  <button id="btn-speak-front" type="button" class="speak-btn" title="Phát âm (phím R)"><svg class="ico" aria-hidden="true"><use href="#ico-volume"></use></svg><span>Nghe</span><kbd class="kbd-hint">R</kbd></button>
+                  <button id="btn-dict-front" type="button" class="speak-btn" title="Tra từ điển (phím T)"><svg class="ico" aria-hidden="true"><use href="#ico-book"></use></svg><span>Tra từ</span><kbd class="kbd-hint">T</kbd></button>
                 </div>
               </div>
               <div class="fc-face fc-back">
-                <span class="fc-tag">✨ Mặt sau • Nghĩa &amp; Câu ví dụ</span>
+                <span class="fc-tag">Mặt sau · Nghĩa &amp; Ví dụ</span>
                 <div id="fc-meaning" class="fc-meaning">nghĩa tiếng Việt</div>
                 <div id="fc-example" class="fc-example"></div>
                 <div id="fc-example-vi" class="fc-example-vi"></div>
                 <div class="card-action-row">
-                  <button id="btn-speak-back" type="button" class="speak-btn">🔊 Nghe câu ví dụ</button>
-                  <button id="btn-dict-back" type="button" class="speak-btn" title="Tra từ điển (phím T)">📖 Tra từ [T]</button>
+                  <button id="btn-speak-back" type="button" class="speak-btn"><svg class="ico" aria-hidden="true"><use href="#ico-volume"></use></svg><span>Nghe ví dụ</span></button>
+                  <button id="btn-dict-back" type="button" class="speak-btn" title="Tra từ điển (phím T)"><svg class="ico" aria-hidden="true"><use href="#ico-book"></use></svg><span>Tra từ</span><kbd class="kbd-hint">T</kbd></button>
                 </div>
               </div>
             </div>
           </div>
           <div class="card-action-row fc-primary-actions">
-            <button id="btn-fc-action" class="btn btn-primary btn-lg">🔄 Lật thẻ xem nghĩa (Space)</button>
-            <button id="btn-fc-skip" type="button" class="btn btn-ghost-subtle btn-sm" title="Bỏ qua bước Flashcard, chuyển thẳng sang Trắc nghiệm">⏭️ Bỏ qua bước thẻ</button>
+            <button id="btn-fc-action" class="btn btn-primary btn-lg"><svg class="ico" aria-hidden="true"><use href="#ico-refresh"></use></svg><span>Lật thẻ xem nghĩa (Space)</span></button>
+            <button id="btn-fc-skip" type="button" class="btn btn-ghost-subtle btn-sm" title="Bỏ qua bước Flashcard, chuyển thẳng sang Trắc nghiệm"><svg class="ico" aria-hidden="true"><use href="#ico-skip"></use></svg><span>Bỏ qua bước thẻ</span></button>
           </div>
         </div>
 
@@ -277,8 +378,8 @@
           <div id="mc-prompt-word" class="prompt-word">word</div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:14px;">
             <span id="mc-prompt-pos" class="prompt-pos" style="margin:0;"></span>
-            <button id="btn-speak-mc" type="button" class="speak-btn">🔊 Phát âm [R]</button>
-            <button id="btn-dict-mc" type="button" class="speak-btn" title="Tra từ điển (phím T)">📖 Tra từ [T]</button>
+            <button id="btn-speak-mc" type="button" class="speak-btn"><svg class="ico" aria-hidden="true"><use href="#ico-volume"></use></svg><span>Nghe</span><kbd class="kbd-hint">R</kbd></button>
+            <button id="btn-dict-mc" type="button" class="speak-btn" title="Tra từ điển (phím T)"><svg class="ico" aria-hidden="true"><use href="#ico-book"></use></svg><span>Tra từ</span><kbd class="kbd-hint">T</kbd></button>
           </div>
           <div id="mc-grid" class="mc-grid"></div>
         </div>
@@ -291,6 +392,11 @@
             <input id="typing-input" type="text" class="typing-input" placeholder="Gõ từ tiếng Anh rồi nhấn Enter..." autocomplete="off" spellcheck="false" />
             <button type="submit" class="btn btn-primary">Kiểm tra (Enter)</button>
           </form>
+          <div id="typing-hint-display" class="typing-hint-display hidden"></div>
+          <div class="card-action-row" style="margin-top:8px;">
+            <button id="btn-typing-hint" type="button" class="btn btn-ghost-subtle btn-sm" title="Lộ dần từng chữ cái (phím Tab)"><svg class="ico" aria-hidden="true"><use href="#ico-lightbulb"></use></svg><span>Gợi ý chữ cái</span><kbd class="kbd-hint">Tab</kbd></button>
+            <button id="btn-typing-speak" type="button" class="btn btn-ghost-subtle btn-sm" title="Nghe phát âm để gõ theo"><svg class="ico" aria-hidden="true"><use href="#ico-volume"></use></svg><span>Nghe từ</span></button>
+          </div>
         </div>
 
         <!-- Completion View -->
@@ -323,18 +429,18 @@
     <!-- TAB 2: QUIZ                                           -->
     <!-- ══════════════════════════════════════════════════════ -->
     <section id="tab-quiz" class="tab-pane hidden">
-      <div id="quiz-setup-area" class="card">
+      <div id="quiz-setup-area" class="card studio-narrow">
         <div class="card-title">
-          <span>📝 Luyện thi Trắc nghiệm (A / B / C / D)</span>
-          <span id="quiz-file-label" style="font-size:0.85rem;color:var(--text-muted);">Chưa nạp file câu hỏi</span>
+          <span>Luyện thi Trắc nghiệm</span>
+          <span id="quiz-file-label" style="font-size:0.84rem;color:var(--text-muted);font-weight:500;">Chưa nạp file câu hỏi</span>
         </div>
 
         <!-- Zone 1: Nguồn đề -->
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <button id="btn-quiz-load" class="btn btn-outline">📂 Chọn file đề (.csv/.xlsx)</button>
+          <button id="btn-quiz-load" class="btn btn-outline"><svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Chọn file đề (.csv/.xlsx)</span></button>
           <input id="input-quiz-file" type="file" accept=".csv,.xlsx,.xls,.tsv" multiple class="hidden" />
-          <button id="btn-toggle-quiz-editor" class="btn btn-outline">➕ Thêm / Tạo file câu hỏi</button>
-          <button id="btn-quiz-mistakes" class="btn btn-outline" disabled>⚠️ Câu sai (0)</button>
+          <button id="btn-toggle-quiz-editor" class="btn btn-outline"><svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg><span>Thêm / Tạo file câu hỏi</span></button>
+          <button id="btn-quiz-mistakes" class="btn btn-outline" disabled><svg class="ico" aria-hidden="true"><use href="#ico-alert"></use></svg><span>Câu sai (0)</span></button>
         </div>
 
         <div id="quiz-deck-list" class="quiz-deck-list hidden"></div>
@@ -358,21 +464,21 @@
 
         <!-- Zone 3: Bắt đầu -->
         <div class="setup-cta-row">
-          <button id="btn-quiz-start" class="btn btn-primary btn-lg" disabled>▶ Bắt đầu làm bài</button>
+          <button id="btn-quiz-start" class="btn btn-primary btn-lg" disabled><svg class="ico" aria-hidden="true"><use href="#ico-play"></use></svg><span>Bắt đầu làm bài</span></button>
         </div>
 
         <!-- Optional Helper: AI Prompt -->
         <details id="quiz-ai-prompt-details" class="ai-prompt-box" style="margin-top:14px;margin-bottom:0;">
-          <summary>🤖 Tạo / Chuyển đề từ Word, PDF bằng AI (ChatGPT, Gemini)</summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Tạo / Chuyển đề từ Word, PDF bằng AI (ChatGPT, Gemini)</span></summary>
           <div class="ai-prompt-body">
             <div id="quiz-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
-              <button type="button" class="grammar-chip-btn active" data-qprompt="convert">📄 Chuyển đề Word / PDF → CSV</button>
-              <button type="button" class="grammar-chip-btn" data-qprompt="generate">✨ Nhờ AI nghĩ đề mới</button>
+              <button type="button" class="grammar-chip-btn active" data-qprompt="convert"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Chuyển đề Word / PDF → CSV</span></button>
+              <button type="button" class="grammar-chip-btn" data-qprompt="generate"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Nhờ AI nghĩ đề mới</span></button>
             </div>
             <pre id="quiz-prompt-text" class="ai-prompt-pre"></pre>
             <div class="ai-prompt-actions">
-              <button id="btn-quiz-copy-prompt" type="button" class="btn btn-primary btn-sm">📋 Sao chép Prompt</button>
-              <button id="btn-quiz-paste-ai" type="button" class="btn btn-success btn-sm">📥 Dán CSV từ AI vào ngay</button>
+              <button id="btn-quiz-copy-prompt" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-copy"></use></svg><span>Sao chép Prompt</span></button>
+              <button id="btn-quiz-paste-ai" type="button" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Dán CSV từ AI vào ngay</span></button>
             </div>
           </div>
         </details>
@@ -382,12 +488,12 @@
       <div id="quiz-editor-drawer" class="hidden">
         <div class="card">
           <div class="card-title">
-            <span>➕ Tạo file mới &amp; Thêm câu hỏi trực tiếp</span>
+            <span><svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg><span>Tạo file mới &amp; Thêm câu hỏi trực tiếp</span></span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="qa-deck-select" class="select-input"></select>
-              <button id="btn-qa-new-deck" class="btn btn-primary btn-sm">📄 Tạo file đề mới</button>
-              <button id="btn-qa-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
-              <button id="btn-qa-use" class="btn btn-outline btn-sm">↩️ Quay lại làm bài</button>
+              <button id="btn-qa-new-deck" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Tạo file đề mới</span></button>
+              <button id="btn-qa-export" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Xuất CSV</span></button>
+              <button id="btn-qa-use" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-undo"></use></svg><span>Quay lại làm bài</span></button>
             </div>
           </div>
           <div class="form-grid">
@@ -422,7 +528,7 @@
             </div>
           </div>
           <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-            <button id="btn-qa-save" class="btn btn-primary">💾 Lưu câu hỏi vào file</button>
+            <button id="btn-qa-save" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="#ico-save"></use></svg><span>Lưu câu hỏi vào file</span></button>
           </div>
         </div>
 
@@ -450,17 +556,17 @@
         </div>
       </div>
 
-      <div id="quiz-play-area" class="study-panel hidden">
+      <div id="quiz-play-area" class="study-panel studio-narrow hidden">
         <div style="width:100%;max-width:680px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <span id="quiz-remain-label" style="font-size:0.85rem;color:var(--text-muted);">1 / 10</span>
-          <button id="btn-quiz-stop" class="btn btn-outline btn-sm">⏭ Kết thúc sớm</button>
+          <button id="btn-quiz-stop" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-skip"></use></svg><span>Kết thúc sớm</span></button>
         </div>
         <div class="progress-track" style="max-width:680px;margin-bottom:12px;">
           <div id="quiz-progress-fill" class="progress-fill"></div>
         </div>
 
         <div id="quiz-timer-row" class="timer-row hidden">
-          <span id="quiz-timer-label" style="font-weight:700;min-width:52px;">⏱ 15s</span>
+          <span id="quiz-timer-label" class="inline-ico-label" style="font-weight:700;min-width:56px;"><svg class="ico" aria-hidden="true"><use href="#ico-clock"></use></svg><span>15s</span></span>
           <div class="progress-track" style="margin:0;flex:1;">
             <div id="quiz-timer-fill" class="progress-fill"></div>
           </div>
@@ -477,88 +583,81 @@
     <!-- ══════════════════════════════════════════════════════ -->
     <section id="tab-relations" class="tab-pane hidden">
 
-      <!-- Mode Switcher FIRST -->
-      <div class="rel-mode-switch">
-        <button type="button" id="btn-rel-mode-syn" class="rel-mode-btn active-syn">
-          <span>🟢 Đồng nghĩa (Synonyms)</span>
-          <small>Mỗi từ trên cùng 1 dòng đều được hỏi 1 lần</small>
-        </button>
-        <button type="button" id="btn-rel-mode-ant" class="rel-mode-btn">
-          <span>🔴 Trái nghĩa (Antonyms)</span>
-          <small>Mỗi từ ngoài cột 1 đều được hỏi; nhiễu lấy từ cột 1</small>
-        </button>
-      </div>
-
-      <!-- Daily Pacing & Progress Bar for Synonyms / Antonyms -->
-      <div class="deck-bar">
+      <!-- Daily Pacing & Integrated Mode Switcher Bar -->
+      <div class="deck-bar studio-narrow">
         <div class="deck-meta">
-          <span id="rel-bar-title" class="deck-name">🟢 Đồng nghĩa (Synonyms)</span>
+          <div class="rel-seg-switch" role="tablist" aria-label="Chế độ Đồng / Trái nghĩa">
+            <button type="button" id="btn-rel-mode-syn" class="rel-mode-btn active-syn">Đồng nghĩa</button>
+            <button type="button" id="btn-rel-mode-ant" class="rel-mode-btn">Trái nghĩa</button>
+          </div>
+          <span id="rel-bar-title" class="sr-only">Đồng nghĩa (Synonyms)</span>
           <span id="rel-prog-pill" class="deck-stat-pill">Tiến độ: 0/0 câu (0%)</span>
-          <span id="rel-today-pill" class="deck-stat-pill today">🎯 Hôm nay: 0/15</span>
+          <span id="rel-today-pill" class="deck-stat-pill today"><svg class="ico" aria-hidden="true"><use href="#ico-target"></use></svg><span>Hôm nay: 0/15</span></span>
         </div>
         <div class="deck-actions">
-          <button id="btn-rel-extra" class="btn btn-outline btn-sm" disabled>➕ Học thêm</button>
+          <button id="btn-rel-extra" class="btn btn-outline btn-sm" disabled><svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg><span>Học thêm</span></button>
           <div class="popover-wrap">
             <button id="btn-rel-more" type="button" class="btn btn-outline btn-sm" aria-expanded="false" title="Thêm tùy chọn luyện Đồng / Trái nghĩa">
-              ⋯ Tùy chọn
+              <svg class="ico" aria-hidden="true"><use href="#ico-more"></use></svg><span>Tùy chọn</span>
             </button>
             <div id="rel-more-popover" class="popover-menu hidden" role="menu">
               <div class="menu-section-label">Học tập &amp; Chỉ tiêu</div>
-              <button id="btn-rel-limit" type="button" class="menu-item">⚙️ 15 câu/ngày</button>
-              <button id="btn-rel-review" type="button" class="menu-item" disabled>🔁 Ôn đã học</button>
+              <button id="btn-rel-limit" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-settings"></use></svg><span>15 câu/ngày</span></button>
+              <button id="btn-rel-review" type="button" class="menu-item" disabled><svg class="ico" aria-hidden="true"><use href="#ico-repeat"></use></svg><span>Ôn đã học</span></button>
               <div class="menu-divider"></div>
-              <button id="btn-rel-sample" type="button" class="menu-item">📥 Tải file mẫu (.csv)</button>
+              <button id="btn-rel-sample" type="button" class="menu-item"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Tải file mẫu (.csv)</span></button>
               <div class="menu-divider"></div>
-              <button id="btn-rel-reset" type="button" class="menu-item menu-item-danger">🔄 Đặt lại tiến độ</button>
+              <button id="btn-rel-reset" type="button" class="menu-item menu-item-danger"><svg class="ico" aria-hidden="true"><use href="#ico-refresh"></use></svg><span>Đặt lại tiến độ</span></button>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Separate SRS Strip for Synonyms / Antonyms -->
-      <div class="srs-bar" aria-label="Ôn tập ngắt quãng SRS Đồng / Trái nghĩa">
+      <div class="srs-bar studio-narrow" aria-label="Ôn tập ngắt quãng SRS Đồng / Trái nghĩa">
         <div id="rel-srs-card-30min" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">⏱️ 30 phút</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-clock"></use></svg><span>30 phút</span></span>
           <span id="rel-srs-sub-30min" class="srs-card-sub">0 câu</span>
         </div>
         <div id="rel-srs-card-1day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">📅 1 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>1 ngày</span></span>
           <span id="rel-srs-sub-1day" class="srs-card-sub">0 câu</span>
         </div>
         <div id="rel-srs-card-3day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">📆 3 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>3 ngày</span></span>
           <span id="rel-srs-sub-3day" class="srs-card-sub">0 câu</span>
         </div>
         <div id="rel-srs-card-7day" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">🗓️ 7 ngày</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg><span>7 ngày</span></span>
           <span id="rel-srs-sub-7day" class="srs-card-sub">0 câu</span>
         </div>
         <div id="rel-srs-card-mistake" class="srs-card" role="button" tabindex="0">
-          <span class="srs-card-title">⚠️ Mistakes riêng</span>
+          <span class="srs-card-title"><svg class="ico" aria-hidden="true"><use href="#ico-alert"></use></svg><span>Mistakes riêng</span></span>
           <span id="rel-srs-sub-mistake" class="srs-card-sub">0 câu sai</span>
         </div>
       </div>
 
-      <div id="rel-setup-area" class="card">
+      <div id="rel-setup-area" class="card studio-narrow">
         <div class="card-title">
-          <span>🔗 Nạp file &amp; Bắt đầu luyện tập</span>
-          <span id="rel-file-label" style="font-size:0.85rem;color:var(--text-muted);">Chưa nạp file</span>
+          <span>Nạp file &amp; Bắt đầu</span>
+          <span id="rel-file-label" style="font-size:0.84rem;color:var(--text-muted);font-weight:500;">Chưa nạp file</span>
         </div>
+        <p id="rel-mode-subtitle" class="mode-sub-hint">Mỗi từ trên cùng 1 dòng đều được hỏi 1 lần.</p>
 
         <!-- Mid-Session Resume Banner -->
         <div id="rel-resume-banner" class="rel-guide-box hidden" style="border-color:var(--amber);background:var(--amber-soft);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-          <span id="rel-resume-text" style="color:var(--text);font-weight:600;">⏯️ Có phiên học dở</span>
+          <span id="rel-resume-text" class="inline-ico-label" style="color:var(--text);font-weight:600;"><svg class="ico ico-amber" aria-hidden="true"><use href="#ico-pause"></use></svg><span>Có phiên học dở</span></span>
           <div style="display:flex;gap:8px;">
-            <button id="btn-rel-resume" type="button" class="btn btn-amber btn-sm">▶ Tiếp tục học dở</button>
-            <button id="btn-rel-discard" type="button" class="btn btn-outline btn-sm">✕ Bỏ phiên dở</button>
+            <button id="btn-rel-resume" type="button" class="btn btn-amber btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-play"></use></svg><span>Tiếp tục học dở</span></button>
+            <button id="btn-rel-discard" type="button" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-x"></use></svg><span>Bỏ phiên dở</span></button>
           </div>
         </div>
 
         <!-- Row 1: Nguồn file -->
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <button id="btn-rel-load" class="btn btn-outline">📂 Chọn file Đồng nghĩa (.csv/.xlsx)</button>
+          <button id="btn-rel-load" class="btn btn-outline"><svg class="ico" aria-hidden="true"><use href="#ico-folder"></use></svg><span>Chọn file Đồng nghĩa (.csv/.xlsx)</span></button>
           <input id="input-rel-file" type="file" accept=".csv,.xlsx,.xls,.tsv" multiple class="hidden" />
-          <button id="btn-toggle-rel-editor" class="btn btn-outline">✏️ Thêm / Tạo file</button>
+          <button id="btn-toggle-rel-editor" class="btn btn-outline"><svg class="ico" aria-hidden="true"><use href="#ico-edit"></use></svg><span>Thêm / Tạo file</span></button>
         </div>
 
         <div id="rel-deck-list" class="quiz-deck-list hidden"></div>
@@ -566,14 +665,28 @@
         <!-- Row 2: Hành động chính -->
         <div class="setup-cta-row">
           <span id="rel-daily-info" style="font-size:0.86rem;color:var(--text-muted);margin-right:auto;">Nạp file để bắt đầu học theo mục tiêu ngày</span>
-          <button id="btn-rel-start" class="btn btn-primary btn-lg" disabled>▶ Học theo chỉ tiêu hôm nay</button>
-          <button id="btn-rel-cram" class="btn btn-outline" disabled title="Luyện tất cả câu không giới hạn ngày">⚡ Luyện tất cả</button>
+          <button id="btn-rel-start" class="btn btn-primary btn-lg" disabled><svg class="ico" aria-hidden="true"><use href="#ico-play"></use></svg><span>Học theo chỉ tiêu hôm nay</span></button>
+          <button id="btn-rel-cram" class="btn btn-outline" disabled title="Luyện tất cả câu không giới hạn ngày"><svg class="ico" aria-hidden="true"><use href="#ico-zap"></use></svg><span>Luyện tất cả</span></button>
         </div>
 
         <!-- Row 3: Quy tắc định dạng (tùy chọn) -->
         <details class="rel-guide-details" style="margin-top:12px;margin-bottom:0;">
-          <summary>ℹ️ Xem quy tắc định dạng file (.csv / .xlsx)</summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#ico-info"></use></svg><span>Xem quy tắc định dạng file (.csv / .xlsx)</span></summary>
           <div id="rel-guide-box" class="rel-guide-box" style="margin-top:8px;margin-bottom:0;"></div>
+        </details>
+        <details id="rel-ai-prompt-details" class="ai-prompt-box" style="margin-top:6px;margin-bottom:0;">
+          <summary id="rel-ai-summary"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Tạo / Chuyển đề Đồng nghĩa từ Word, PDF bằng AI (ChatGPT, Gemini)</span></summary>
+          <div class="ai-prompt-body">
+            <div id="rel-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
+              <button type="button" class="grammar-chip-btn active" data-rprompt="convert"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Chuyển từ Word / PDF → CSV</span></button>
+              <button type="button" class="grammar-chip-btn" data-rprompt="generate"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Nhờ AI nghĩ đề mới</span></button>
+            </div>
+            <pre id="rel-prompt-text" class="ai-prompt-pre"></pre>
+            <div class="ai-prompt-actions">
+              <button id="btn-rel-copy-prompt" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-copy"></use></svg><span>Sao chép Prompt</span></button>
+              <button id="btn-rel-paste-ai" type="button" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Dán CSV từ AI vào ngay</span></button>
+            </div>
+          </div>
         </details>
       </div>
 
@@ -581,12 +694,12 @@
       <div id="rel-editor-drawer" class="hidden">
         <div class="card">
           <div class="card-title">
-            <span id="re-editor-title">✏️ Tạo file &amp; Thêm dòng Đồng nghĩa</span>
+            <span id="re-editor-title" class="inline-ico-label"><svg class="ico" aria-hidden="true"><use href="#ico-edit"></use></svg><span>Tạo file &amp; Thêm dòng Đồng nghĩa</span></span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="re-deck-select" class="select-input"></select>
-              <button id="btn-re-new-deck" class="btn btn-primary btn-sm">📄 Tạo file mới</button>
-              <button id="btn-re-export" class="btn btn-success btn-sm">⬇️ Xuất CSV</button>
-              <button id="btn-close-rel-editor" class="btn btn-outline btn-sm">↩️ Quay lại luyện tập</button>
+              <button id="btn-re-new-deck" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Tạo file mới</span></button>
+              <button id="btn-re-export" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Xuất CSV</span></button>
+              <button id="btn-close-rel-editor" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-undo"></use></svg><span>Quay lại luyện tập</span></button>
             </div>
           </div>
 
@@ -609,7 +722,7 @@
           </div>
 
           <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-            <button id="btn-re-save" class="btn btn-primary">💾 Thêm vào file (Enter)</button>
+            <button id="btn-re-save" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="#ico-save"></use></svg><span>Thêm vào file (Enter)</span></button>
           </div>
         </div>
 
@@ -629,30 +742,30 @@
         </div>
       </div>
 
-      <div id="rel-play-area" class="study-panel hidden">
+      <div id="rel-play-area" class="study-panel studio-narrow hidden">
         <div style="width:100%;max-width:680px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <span id="rel-remain-label" style="font-size:0.85rem;color:var(--text-muted);">1 / 10</span>
-          <span id="rel-score-label" style="font-size:0.85rem;font-weight:700;">✅ 0 · ❌ 0</span>
-          <button id="btn-rel-stop" class="btn btn-outline btn-sm">⏸️ Tạm dừng &amp; lưu tiến độ</button>
+          <span id="rel-score-label" class="inline-ico-label" style="font-size:0.85rem;font-weight:700;"><svg class="ico ico-green" aria-hidden="true"><use href="#ico-check"></use></svg><span>0</span><span class="stat-sep">·</span><svg class="ico ico-red" aria-hidden="true"><use href="#ico-x"></use></svg><span>0</span></span>
+          <button id="btn-rel-stop" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-pause"></use></svg><span>Tạm dừng &amp; lưu tiến độ</span></button>
         </div>
         <div class="progress-track" style="max-width:680px;margin-bottom:14px;">
           <div id="rel-progress-fill" class="progress-fill"></div>
         </div>
 
-        <span id="rel-mode-tag" class="rel-tag syn">🟢 Tìm từ ĐỒNG NGHĨA với:</span>
+        <span id="rel-mode-tag" class="rel-tag syn"><span class="rel-dot"></span><span>Tìm từ ĐỒNG NGHĨA với:</span></span>
         <div id="rel-q-word" class="prompt-word">word</div>
         <div class="card-action-row" style="margin-bottom:16px;">
-          <button id="btn-rel-speak" type="button" class="speak-btn">🔊 Phát âm [R]</button>
-          <button id="btn-rel-dict" type="button" class="speak-btn" title="Tra từ điển (phím T)">📖 Tra từ [T]</button>
+          <button id="btn-rel-speak" type="button" class="speak-btn"><svg class="ico" aria-hidden="true"><use href="#ico-volume"></use></svg><span>Phát âm</span><kbd class="kbd-hint">R</kbd></button>
+          <button id="btn-rel-dict" type="button" class="speak-btn" title="Tra từ điển (phím T)"><svg class="ico" aria-hidden="true"><use href="#ico-book"></use></svg><span>Tra từ</span><kbd class="kbd-hint">T</kbd></button>
         </div>
         <div id="rel-choices-grid" class="mc-grid"></div>
         <div id="rel-result-line" class="feedback-line"></div>
         <div id="rel-group-note" class="example-note"></div>
       </div>
 
-      <div id="rel-completion-area" class="study-panel hidden">
+      <div id="rel-completion-area" class="study-panel studio-narrow hidden">
         <div class="completion-card">
-          <div class="direction-banner" style="margin-bottom:4px;">🎉 Hoàn thành phiên Đồng / Trái nghĩa!</div>
+          <div class="direction-banner" style="margin-bottom:4px;">Hoàn thành phiên Đồng / Trái nghĩa!</div>
           <div class="completion-metrics">
             <div class="metric-box">
               <div id="rel-comp-correct" class="metric-val" style="color:var(--green-text);">0</div>
@@ -679,14 +792,13 @@
     <section id="tab-grammar" class="tab-pane hidden">
       <div class="deck-bar grammar-topbar">
         <div id="grammar-subnav" class="grammar-subnav" role="tablist" aria-label="Chế độ ôn 12 thì">
-          <button type="button" class="grammar-sub-btn active" data-gview="overview">🗺️ Tổng quan &amp; Mẹo nhớ</button>
-          <button type="button" class="grammar-sub-btn" data-gview="detail">📖 Chi tiết 12 thì</button>
-          <button type="button" class="grammar-sub-btn" data-gview="practice">🎯 Luyện tập</button>
-          <button type="button" class="grammar-sub-btn" data-gview="irregular">📋 Bảng Bất quy tắc</button>
+          <button type="button" class="grammar-sub-btn active" data-gview="overview">12 Thì</button>
+          <button type="button" class="grammar-sub-btn" data-gview="practice">Luyện tập</button>
+          <button type="button" class="grammar-sub-btn" data-gview="irregular">Bất quy tắc</button>
         </div>
         <div class="deck-actions">
           <span id="grammar-mastery-pill" class="deck-stat-pill today">Đã nắm: 0/12 thì</span>
-          <button id="btn-grammar-quick-practice" type="button" class="btn btn-primary btn-sm">⚡ Luyện nhanh</button>
+          <button id="btn-grammar-quick-practice" type="button" class="btn btn-soft-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-zap"></use></svg><span>Luyện nhanh</span></button>
         </div>
       </div>
 
@@ -694,7 +806,7 @@
       <div id="grammar-view-overview">
         <div class="card">
           <div class="card-title">
-            <span>🗺️ Ma trận 12 thì trong tiếng Anh (3 Thời điểm × 4 Thể)</span>
+            <span><svg class="ico" aria-hidden="true"><use href="#ico-grid"></use></svg><span>Ma trận 12 thì trong tiếng Anh (3 Thời điểm × 4 Thể)</span></span>
             <span style="font-size:0.82rem;color:var(--text-muted);font-weight:500;">Bấm vào bất kỳ ô nào để học chi tiết &amp; ví dụ</span>
           </div>
           <div id="grammar-matrix-wrap" class="grammar-matrix-wrap"></div>
@@ -702,8 +814,8 @@
 
         <div id="grammar-builder-card" class="card">
           <div class="card-title">
-            <span>🧩 Mẹo ghép công thức từ phải sang trái (Tương tác)</span>
-            <button id="btn-builder-open-detail" type="button" class="btn btn-outline btn-sm">📖 Xem chi tiết thì này</button>
+            <span><svg class="ico" aria-hidden="true"><use href="#ico-layers"></use></svg><span>Mẹo ghép công thức từ phải sang trái (Tương tác)</span></span>
+            <button id="btn-builder-open-detail" type="button" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-book"></use></svg><span>Xem chi tiết thì này</span></button>
           </div>
           <div class="grammar-builder-controls">
             <div class="grammar-builder-group">
@@ -721,22 +833,28 @@
 
       <!-- Sub-view 2: Detail Card per Tense -->
       <div id="grammar-view-detail" class="hidden">
-        <div class="card" style="padding:14px 16px;">
-          <div id="grammar-group-filters" class="grammar-chip-group" style="margin-bottom:10px;"></div>
-          <div id="grammar-tense-pills" class="grammar-pill-strip"></div>
+        <div class="grammar-detail-nav">
+          <div class="grammar-detail-nav-left">
+            <button id="btn-grammar-back-matrix" type="button" class="btn btn-outline btn-sm">← Quay lại bảng 12 thì</button>
+            <span id="grammar-detail-crumb" class="grammar-detail-crumb"></span>
+          </div>
+          <div class="grammar-detail-nav-right">
+            <button id="btn-grammar-prev-tense" type="button" class="btn btn-ghost-subtle btn-sm">← Thì trước</button>
+            <button id="btn-grammar-next-tense" type="button" class="btn btn-ghost-subtle btn-sm">Thì tiếp →</button>
+          </div>
         </div>
         <div id="grammar-detail-card" class="card"></div>
       </div>
 
       <!-- Sub-view 3: Interactive Practice (4 types) -->
       <div id="grammar-view-practice" class="hidden">
-        <div id="grammar-setup-area" class="card">
+        <div id="grammar-setup-area" class="card studio-narrow">
           <div class="card-title">
-            <span>🎯 Luyện tập phản xạ 12 thì</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="btn-grammar-paste-ai" type="button" class="btn btn-outline btn-sm">📥 Nạp đề từ AI</button>
-              <button id="btn-grammar-clear-ai" type="button" class="btn btn-outline btn-sm hidden">🗑️ Xóa đề AI (0)</button>
-              <button id="btn-grammar-mistakes" type="button" class="btn btn-outline btn-sm" disabled>⚠️ Ôn câu sai (0)</button>
+            <span>Luyện tập phản xạ 12 thì</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="btn-grammar-paste-ai" type="button" class="btn btn-ghost-subtle btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Nạp đề AI</span></button>
+              <button id="btn-grammar-clear-ai" type="button" class="btn btn-ghost-subtle btn-sm hidden"><svg class="ico" aria-hidden="true"><use href="#ico-trash"></use></svg><span>Xóa đề AI (0)</span></button>
+              <button id="btn-grammar-mistakes" type="button" class="btn btn-ghost-subtle btn-sm" disabled><svg class="ico" aria-hidden="true"><use href="#ico-alert"></use></svg><span>Câu sai (0)</span></button>
             </div>
           </div>
           <div class="setup-config-box form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
@@ -747,7 +865,7 @@
             <div class="field-group">
               <label for="grammar-type-select">Dạng bài tập</label>
               <select id="grammar-type-select" class="select-input">
-                <option value="mixed">🎲 Trộn tất cả (4 dạng)</option>
+                <option value="mixed">Trộn tất cả (4 dạng)</option>
                 <option value="identify">1. Nhận diện thì</option>
                 <option value="mcq">2. Trắc nghiệm chia động từ</option>
                 <option value="fill">3. Gõ chia động từ</option>
@@ -765,31 +883,31 @@
             </div>
           </div>
           <div class="setup-cta-row">
-            <button id="btn-grammar-start" type="button" class="btn btn-primary btn-lg">▶ Bắt đầu luyện tập</button>
+            <button id="btn-grammar-start" type="button" class="btn btn-primary btn-lg"><svg class="ico" aria-hidden="true"><use href="#ico-play"></use></svg><span>Bắt đầu luyện tập</span></button>
             <span id="grammar-pool-info" style="font-size:0.84rem;color:var(--text-muted);"></span>
           </div>
 
           <details id="grammar-ai-prompt-details" class="ai-prompt-box" style="margin-top:16px;">
-            <summary>🤖 Tạo / Chuyển đề 12 thì từ Word, PDF bằng AI (ChatGPT, Gemini)</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Tạo / Chuyển đề 12 thì từ Word, PDF bằng AI (ChatGPT, Gemini)</span></summary>
             <div class="ai-prompt-body">
               <div id="grammar-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
-                <button type="button" class="grammar-chip-btn active" data-gprompt="convert">📄 Chuyển đề Word / PDF → 12 thì</button>
-                <button type="button" class="grammar-chip-btn" data-gprompt="generate">✨ Nhờ AI nghĩ thêm đề 12 thì</button>
+                <button type="button" class="grammar-chip-btn active" data-gprompt="convert"><svg class="ico" aria-hidden="true"><use href="#ico-file"></use></svg><span>Chuyển đề Word / PDF → 12 thì</span></button>
+                <button type="button" class="grammar-chip-btn" data-gprompt="generate"><svg class="ico" aria-hidden="true"><use href="#ico-sparkles"></use></svg><span>Nhờ AI nghĩ thêm đề 12 thì</span></button>
               </div>
               <pre id="grammar-prompt-text" class="ai-prompt-pre"></pre>
               <div class="ai-prompt-actions">
-                <button id="btn-grammar-copy-prompt" type="button" class="btn btn-primary btn-sm">📋 Sao chép Prompt</button>
-                <button id="btn-grammar-open-import" type="button" class="btn btn-success btn-sm">📥 Dán kết quả JSON/CSV từ AI</button>
+                <button id="btn-grammar-copy-prompt" type="button" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-copy"></use></svg><span>Sao chép Prompt</span></button>
+                <button id="btn-grammar-open-import" type="button" class="btn btn-success btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Dán kết quả JSON/CSV từ AI</span></button>
               </div>
             </div>
           </details>
         </div>
 
-        <div id="grammar-play-area" class="study-panel hidden">
+        <div id="grammar-play-area" class="study-panel studio-narrow hidden">
           <div style="width:100%;max-width:720px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <span id="grammar-remain-label" style="font-size:0.85rem;color:var(--text-muted);">1 / 10</span>
-            <span id="grammar-score-label" style="font-size:0.85rem;font-weight:700;">✅ 0 · ❌ 0</span>
-            <button id="btn-grammar-stop" type="button" class="btn btn-outline btn-sm">↩️ Dừng &amp; quay lại</button>
+            <span id="grammar-score-label" class="inline-ico-label" style="font-size:0.85rem;font-weight:700;"><svg class="ico ico-green" aria-hidden="true"><use href="#ico-check"></use></svg><span>0</span><span class="stat-sep">·</span><svg class="ico ico-red" aria-hidden="true"><use href="#ico-x"></use></svg><span>0</span></span>
+            <button id="btn-grammar-stop" type="button" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-undo"></use></svg><span>Dừng &amp; quay lại</span></button>
           </div>
           <div class="progress-track" style="max-width:720px;margin-bottom:14px;">
             <div id="grammar-progress-fill" class="progress-fill"></div>
@@ -804,9 +922,9 @@
           </div>
         </div>
 
-        <div id="grammar-completion-area" class="study-panel hidden">
+        <div id="grammar-completion-area" class="study-panel studio-narrow hidden">
           <div class="completion-card">
-            <div class="direction-banner" style="margin-bottom:4px;">🎉 Hoàn thành phiên luyện 12 thì!</div>
+            <div class="direction-banner" style="margin-bottom:4px;">Hoàn thành phiên luyện 12 thì!</div>
             <div class="completion-metrics">
               <div class="metric-box">
                 <div id="gr-comp-correct" class="metric-val" style="color:var(--green-text);">0</div>
@@ -831,15 +949,15 @@
       <div id="grammar-view-irregular" class="hidden">
         <div class="card">
           <div class="card-title">
-            <span>📋 Bảng Động từ bất quy tắc (V1 · V2 · V3 · V-ing)</span>
+            <span><svg class="ico" aria-hidden="true"><use href="#ico-list"></use></svg><span>Bảng Động từ bất quy tắc (V1 · V2 · V3 · V-ing)</span></span>
             <span id="grammar-irr-count" style="font-size:0.84rem;color:var(--text-muted);"></span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
             <div id="grammar-irr-filter-row" class="grammar-chip-group">
-              <button type="button" class="grammar-chip-btn active" data-irr-mode="all">📚 Đầy đủ (700+)</button>
-              <button type="button" class="grammar-chip-btn" data-irr-mode="common">⭐ Phổ biến (~190)</button>
+              <button type="button" class="grammar-chip-btn active" data-irr-mode="all"><svg class="ico" aria-hidden="true"><use href="#ico-library"></use></svg><span>Đầy đủ (700+)</span></button>
+              <button type="button" class="grammar-chip-btn" data-irr-mode="common"><svg class="ico" aria-hidden="true"><use href="#ico-star"></use></svg><span>Phổ biến (~190)</span></button>
             </div>
-            <input id="grammar-irr-search" type="text" class="text-input" style="flex:1;min-width:220px;" placeholder="🔍 Tìm theo V1, V2, V3, V-ing hoặc nghĩa tiếng Việt (vd: wrote, gone, đi)..." />
+            <input id="grammar-irr-search" type="text" class="text-input" style="flex:1;min-width:220px;" placeholder="Tìm theo V1, V2, V3, V-ing hoặc nghĩa tiếng Việt (vd: wrote, gone, đi)..." />
           </div>
           <div class="table-wrap" style="max-height:520px;overflow:auto;">
             <table>
@@ -883,12 +1001,60 @@
         </div>
       </div>
 
+      <div class="card streak-card">
+        <div class="card-title">
+          <span><svg class="ico ico-amber" aria-hidden="true"><use href="#ico-flame"></use></svg><span>Chuỗi ngày học &amp; Chuyên cần (52 tuần · 1 năm)</span></span>
+          <span id="streak-status-badge" class="streak-status-badge idle">Bắt đầu chuỗi hôm nay</span>
+        </div>
+        <div class="streak-summary-row">
+          <div class="streak-stat-item">
+            <span id="streak-current-val" class="streak-stat-num">0</span>
+            <span class="streak-stat-lbl">Chuỗi hiện tại (ngày)</span>
+          </div>
+          <div class="streak-stat-item">
+            <span id="streak-longest-val" class="streak-stat-num">0</span>
+            <span class="streak-stat-lbl">Kỷ lục dài nhất</span>
+          </div>
+          <div class="streak-stat-item">
+            <span id="streak-total-days-val" class="streak-stat-num">0</span>
+            <span class="streak-stat-lbl">Tổng ngày đã học</span>
+          </div>
+          <div class="streak-stat-item">
+            <span id="streak-today-val" class="streak-stat-num">0</span>
+            <span class="streak-stat-lbl">Lượt trả lời hôm nay</span>
+          </div>
+        </div>
+        <div class="heatmap-panel">
+          <div class="heatmap-scroll">
+            <div class="heatmap-layout">
+              <div class="heatmap-days-col" aria-hidden="true">
+                <span>T2</span><span></span><span>T4</span><span></span><span>T6</span><span></span><span>CN</span>
+              </div>
+              <div class="heatmap-grid-col">
+                <div id="streak-heatmap-months" class="heatmap-months" aria-hidden="true"></div>
+                <div id="streak-heatmap-grid" class="heatmap-grid" role="grid" aria-label="Bản đồ chuyên cần 52 tuần"></div>
+              </div>
+            </div>
+          </div>
+          <div class="heatmap-legend">
+            <span id="streak-range-label" style="margin-right:auto;">52 tuần gần nhất</span>
+            <span>Ít</span>
+            <span class="hm-cell lv-0"></span>
+            <span class="hm-cell lv-1"></span>
+            <span class="hm-cell lv-2"></span>
+            <span class="hm-cell lv-3"></span>
+            <span class="hm-cell lv-4"></span>
+            <span>Nhiều</span>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title">
-          <span>📊 Thống kê 7 ngày gần nhất (Xanh: Đúng · Đỏ: Sai)</span>
+          <span><svg class="ico" aria-hidden="true"><use href="#ico-bar-chart"></use></svg><span>Thống kê 7 ngày gần nhất (Xanh: Đúng · Đỏ: Sai)</span></span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="btn-stats-save-log" class="btn btn-primary btn-sm">💾 Xuất file Log (.json)</button>
-            <button id="btn-stats-export-srs" class="btn btn-outline btn-sm">📥 Xuất từ SRS (.csv)</button>
+            <button id="btn-stats-save-log" class="btn btn-primary btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-save"></use></svg><span>Xuất file Log (.json)</span></button>
+            <button id="btn-stats-export-srs" class="btn btn-outline btn-sm"><svg class="ico" aria-hidden="true"><use href="#ico-download"></use></svg><span>Xuất từ SRS (.csv)</span></button>
           </div>
         </div>
         <div id="weekly-chart" class="chart-grid"></div>
@@ -896,7 +1062,7 @@
 
       <div class="card">
         <div class="card-title">
-          <span>📜 Nhật ký học tập chi tiết (Bao gồm lịch sử đã chuyển từ bản cũ)</span>
+          <span><svg class="ico" aria-hidden="true"><use href="#ico-history"></use></svg><span>Nhật ký học tập chi tiết (Bao gồm lịch sử đã chuyển từ bản cũ)</span></span>
         </div>
         <div class="table-wrap">
           <table>
@@ -919,8 +1085,12 @@
 
   <!-- ── Author & Support Footer ────────────────────────────── -->
   <footer class="app-footer">
-    <span>Cre: <strong>Nguyễn Lê Anh Tuấn</strong> &nbsp;|&nbsp; MOMO: <code>0835787489</code> &nbsp;|&nbsp; MBbank: <code>240120076868</code></span>
-    <button id="btn-donate-footer" class="btn btn-outline btn-sm">☕ Ủng hộ tác giả</button>
+    <span class="footer-credit">LexFlow · Cre: <strong>Nguyễn Lê Anh Tuấn</strong></span>
+    <span class="footer-dot" aria-hidden="true">·</span>
+    <button id="btn-donate-footer" class="footer-donate-btn" type="button" title="Xem thông tin MOMO / MBbank ủng hộ tác giả">
+      <svg class="ico" aria-hidden="true"><use href="#ico-coffee"></use></svg>
+      <span>Ủng hộ tác giả</span>
+    </button>
   </footer>
 
   <!-- ── Modal ──────────────────────────────────────────────── -->
@@ -938,7 +1108,7 @@
   <!-- ── Drag & Drop Overlay ────────────────────────────────── -->
   <div id="drop-overlay" class="drop-overlay hidden">
     <div class="drop-inner">
-      📂 Thả tệp vào đây để nạp!<br />
+      <svg class="ico" aria-hidden="true"><use href="#ico-upload"></use></svg><br />Thả tệp vào đây để nạp!<br />
       <span style="font-size:0.92rem;font-weight:500;color:#cbd5e1;">
         Hỗ trợ bộ từ (.csv, .xlsx, .apkg) hoặc file sao lưu (.json)
       </span>
@@ -948,18 +1118,32 @@
   <!-- ── Toast Stack ────────────────────────────────────────── -->
   <div id="toast-stack" class="toast-stack"></div>
 
+  <!-- ── Pixel Cat Companion Stage ──────────────────────────── -->
+  <div id="pet-props-layer" class="pet-props-layer" aria-hidden="false"></div>
+  <div id="pet-stage" class="pet-stage" aria-hidden="false">
+    <canvas id="pet-canvas" class="pet-canvas"></canvas>
+    <button id="pet-hit-toy" type="button" class="pet-hit-target pet-hit-toy hidden" aria-label="Ném đồ chơi cho mèo"></button>
+  </div>
+  <div id="pet-cat-actor" class="pet-cat-actor" role="button" tabindex="0" aria-label="Kéo để di chuyển hoặc bấm để vuốt ve mèo">
+    <canvas id="pet-cat-canvas" class="pet-cat-canvas"></canvas>
+    <div id="pet-tooltip" class="pet-tooltip hidden"></div>
+  </div>
+  <div id="pet-laser-dot" class="pet-laser-dot hidden" aria-hidden="true"></div>
+
   <!-- ── Offline Libraries + Seed Data + App Scripts ────────── -->
   <script src="libs/jszip.min.js"></script>
   <script src="libs/fzstd.min.js"></script>
   <script src="libs/sql-asm.js"></script>
   <script src="libs/xlsx.full.min.js"></script>
   <script src="data/initial_state.js"></script>
-  <script src="js/storage.js"></script>
+  <script src="js/storage.js?v=20261220b"></script>
   <script src="js/parsers.js"></script>
   <script src="js/srs.js"></script>
   <script src="js/dictionary.js"></script>
   <script src="js/irregular_verbs.js"></script>
   <script src="js/grammar_data.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/pet_sprites.js?v=20261220b"></script>
+  <script src="js/pet.js?v=20261220f"></script>
+  <script src="js/app.js?v=20261220d"></script>
 </body>
 </html>

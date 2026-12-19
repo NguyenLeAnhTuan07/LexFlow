@@ -21,6 +21,7 @@
     getMistakes,
     getWeeklyStats,
     getTotalStats,
+    getStudyStreakStats,
     deckKeyStr,
     shuffleArray,
     WordTrainer
@@ -35,6 +36,7 @@
   let waitingForNext = false;
   let sessionCompleted = false;
   let autoNextTimer = null;
+  let typingHintLevel = 0;
 
   // Quiz state
   let quizQuestions = [];
@@ -186,18 +188,35 @@
       document.body.classList.remove("has-wallpaper");
     }
 
+    const greetingBar = $("user-greeting-bar");
+    const nameWrap = $("user-name-wrap");
+    const nameEl = $("user-name-label");
+    const sepEl = $("user-greeting-sep");
     const mottoEl = $("user-motto-label");
-    if (mottoEl) {
-      const parts = [];
-      if (s.userName && s.userName.trim()) parts.push(`👋 ${s.userName.trim()}`);
-      if (s.motto && s.motto.trim()) parts.push(s.motto.trim());
-      if (parts.length) {
-        mottoEl.textContent = parts.join(" — ");
+    if (greetingBar && nameEl && mottoEl) {
+      const cleanName = (s.userName || "").trim();
+      const rawMotto = (s.motto || "").trim();
+      const hasQuotes = rawMotto && ((rawMotto.startsWith('"') && rawMotto.endsWith('"')) || (rawMotto.startsWith("“") && rawMotto.endsWith("”")));
+      const displayMotto = rawMotto ? (hasQuotes ? rawMotto : `“${rawMotto}”`) : "";
+
+      if (cleanName) {
+        nameEl.textContent = cleanName;
+        if (nameWrap) nameWrap.classList.remove("hidden");
+      } else {
+        nameEl.textContent = "";
+        if (nameWrap) nameWrap.classList.add("hidden");
+      }
+
+      if (displayMotto) {
+        mottoEl.textContent = displayMotto;
         mottoEl.classList.remove("hidden");
       } else {
         mottoEl.textContent = "";
         mottoEl.classList.add("hidden");
       }
+
+      if (sepEl) sepEl.classList.toggle("hidden", !(cleanName && displayMotto));
+      greetingBar.classList.toggle("hidden", !(cleanName || displayMotto));
     }
   }
 
@@ -284,7 +303,7 @@
 
     if (m.dirtyCount > 0) {
       pill.className = "log-status-pill dirty";
-      pill.textContent = `🟡 Chưa xuất file (+${m.dirtyCount} thay đổi)`;
+      pill.innerHTML = `${ico("alert", "ico-amber")}<span>Chưa xuất file (+${m.dirtyCount} thay đổi)</span>`;
       if (dot) dot.className = "status-dot dirty";
       if (!btn.classList.contains("menu-item")) {
         btn.classList.remove("btn-outline", "btn-primary");
@@ -300,7 +319,7 @@
           timeTxt = ` lúc ${pad(d.getHours())}:${pad(d.getMinutes())}`;
         }
       }
-      pill.textContent = `✅ Log đã sao lưu${timeTxt}`;
+      pill.innerHTML = `${ico("check-circle", "ico-green")}<span>Log đã sao lưu${escapeHtml(timeTxt)}</span>`;
       if (dot) dot.className = "status-dot clean";
       if (!btn.classList.contains("menu-item")) {
         btn.classList.remove("btn-amber");
@@ -323,25 +342,25 @@
 
     const info = await global.LexStorage.getAutoLogInfo();
     if (!info.linked) {
-      btn.textContent = "📌 Log tự động";
+      btn.innerHTML = `${ico("pin")}<span>Log tự động</span>`;
       btn.className = isMenu ? "menu-item" : "btn btn-outline btn-sm";
       if (banner) banner.classList.add("hidden");
       return;
     }
 
     if (info.permission === "granted") {
-      btn.textContent = `📌 Tự lưu: ${info.name}`;
+      btn.innerHTML = `${ico("pin")}<span>Tự lưu: ${escapeHtml(info.name)}</span>`;
       btn.className = isMenu ? "menu-item menu-item-primary" : "btn btn-success btn-sm";
       if (banner) banner.classList.add("hidden");
     } else if (info.permission === "prompt") {
-      btn.textContent = "🔒 Cấp quyền Log tự động";
+      btn.innerHTML = `${ico("lock")}<span>Cấp quyền Log tự động</span>`;
       btn.className = isMenu ? "menu-item menu-item-primary" : "btn btn-amber btn-sm";
       if (banner && bannerText) {
-        bannerText.textContent = `📌 File Log tự động "${info.name}" đang chờ xác nhận quyền đọc/ghi — bấm để tự nạp & bật đồng bộ hai chiều.`;
+        bannerText.innerHTML = `${ico("pin", "ico-amber")} <span>File Log tự động "${escapeHtml(info.name)}" đang chờ xác nhận quyền đọc/ghi — bấm để tự nạp &amp; bật đồng bộ hai chiều.</span>`;
         banner.classList.remove("hidden");
       }
     } else {
-      btn.textContent = "⚠️ Lỗi Log tự động";
+      btn.innerHTML = `${ico("alert")}<span>Lỗi Log tự động</span>`;
       btn.className = isMenu ? "menu-item menu-item-danger" : "btn btn-danger btn-sm";
       if (banner) banner.classList.add("hidden");
     }
@@ -376,21 +395,24 @@
 
   function openMissingAutoLogModal(name, reason) {
     openModal({
-      title: "⚠️ Không mở được file Log tự động",
+      title: "Không mở được file Log tự động",
+      icon: "alert",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File Log tự động: <strong>${escapeHtml(name || "lexflow_auto_log.json")}</strong><br><br>
           <span style="color:#fca5a5;">${escapeHtml(reason || "Không tìm thấy hoặc không truy cập được file.")}</span><br><br>
-          Dữ liệu trong trình duyệt vẫn còn nguyên. Bạn có thể <strong>chọn lại đường dẫn file Log</strong> hoặc <strong>gỡ liên kết</strong> (nút <code>💾 Lưu Log</code> ngoài vẫn dùng bình thường).
+          Dữ liệu trong trình duyệt vẫn còn nguyên. Bạn có thể <strong>chọn lại đường dẫn file Log</strong> hoặc <strong>gỡ liên kết</strong> (nút <code>Lưu Log</code> ngoài vẫn dùng bình thường).
         </p>`,
       actions: [
         {
-          label: "📂 Chọn lại file Log tự động",
+          label: "Chọn lại file Log tự động",
+          icon: "folder",
           cls: "btn-primary",
           onClick: () => pickAutoLogFile()
         },
         {
-          label: "🗑️ Gỡ liên kết file này",
+          label: "Gỡ liên kết file này",
+          icon: "trash",
           cls: "btn-danger",
           onClick: async () => {
             await global.LexStorage.unbindAutoLogHandle();
@@ -411,19 +433,19 @@
     if (res.status === "loaded") {
       renderInitialView();
       await refreshAutoLogUI();
-      showToast(`📌 Đã tự động nạp Log từ "${res.name}"!`, "success", 3800);
+      showToast(`Đã tự động nạp Log từ "${res.name}"!`, "success", 3800);
     } else if (res.status === "pushed") {
       renderStorageStatus();
       await refreshAutoLogUI();
-      if (!quietIfInSync) showToast(`📌 Đã ghi tiến độ mới nhất vào "${res.name}"!`, "success");
+      if (!quietIfInSync) showToast(`Đã ghi tiến độ mới nhất vào "${res.name}"!`, "success");
     } else if (res.status === "initialized") {
       renderStorageStatus();
       await refreshAutoLogUI();
-      showToast(`📌 Đã khởi tạo & liên kết Log tự động "${res.name}"!`, "success");
+      showToast(`Đã khởi tạo & liên kết Log tự động "${res.name}"!`, "success");
     } else if (res.status === "in_sync") {
       renderStorageStatus();
       await refreshAutoLogUI();
-      if (!quietIfInSync) showToast(`📌 Dữ liệu đang đồng bộ với "${res.name}"!`, "info");
+      if (!quietIfInSync) showToast(`Dữ liệu đang đồng bộ với "${res.name}"!`, "info");
     } else if (res.status === "needs_permission") {
       await refreshAutoLogUI();
     } else if (res.status === "broken" || res.status === "invalid") {
@@ -441,24 +463,28 @@
     renderQuizDeckList();
     rebuildCombinedQuizPool();
     renderRelationsSetup();
+    if (global.LexPet && typeof global.LexPet.syncFromState === "function") {
+      global.LexPet.syncFromState();
+    }
     if (activeTab === "stats") renderStatsTab();
     const state = global.LexStorage.getState();
     if (state.active_deck_id && state.decks[state.active_deck_id]) {
       startTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
     }
     await refreshAutoLogUI();
-    showToast(`📌 Đã nạp Log từ "${filename}" và bật tự lưu!`, "success", 4000);
+    showToast(`Đã nạp Log từ "${filename}" và bật tự lưu!`, "success", 4000);
   }
 
   async function pickAutoLogFile() {
     if (!global.LexStorage.supportsAutoLogPicker()) {
       openModal({
-        title: "ℹ️ Trình duyệt chưa hỗ trợ ghi thẳng vào file",
+        title: "Trình duyệt chưa hỗ trợ ghi thẳng vào file",
+        icon: "info",
         bodyHtml: `
           <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
             Tính năng tự động ghi đè vào một file trong thư mục yêu cầu <strong>File System Access API</strong> (<code>showSaveFilePicker</code>), hiện chỉ hoạt động khi mở qua <code>https://</code> (như GitHub Pages) hoặc <code>http://localhost</code>.<br><br>
             <strong>Lưu ý cho Brave / Brave Origin:</strong> mặc định Brave tắt API này — bạn cần vào <code>brave://flags/#file-system-access-api</code> chuyển sang <strong>Enabled</strong> rồi Relaunch trình duyệt (và không mở qua <code>file://</code>).<br><br>
-            Nếu bạn đang mở qua <code>file://</code> hoặc dùng Firefox, vẫn dùng <strong>💾 Lưu Log</strong> và <strong>📂 Nạp Log</strong> bình thường.
+            Nếu bạn đang mở qua <code>file://</code> hoặc dùng Firefox, vẫn dùng <strong>Lưu Log</strong> và <strong>Nạp Log</strong> bình thường.
           </p>`,
         actions: [{ label: "Đã hiểu", cls: "btn-primary" }]
       });
@@ -485,7 +511,8 @@
         } catch (_) {}
         if (parsed) {
           openModal({
-            title: "📌 File Log đã có sẵn dữ liệu",
+            title: "File Log đã có sẵn dữ liệu",
+            icon: "pin",
             bodyHtml: `
               <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
                 File <strong>${escapeHtml(existing.name)}</strong> đã có sẵn dữ liệu Log của LexFlow.<br><br>
@@ -493,17 +520,19 @@
               </p>`,
             actions: [
               {
-                label: "📥 Nạp từ file vào web & bật tự lưu",
+                label: "Nạp từ file vào web & bật tự lưu",
+                icon: "download",
                 cls: "btn-primary",
                 onClick: () => applyExistingAutoLogImport(handle, parsed, existing.name)
               },
               {
-                label: "💾 Ghi đè tiến độ hiện tại lên file",
+                label: "Ghi đè tiến độ hiện tại lên file",
+                icon: "save",
                 cls: "btn-amber",
                 onClick: async () => {
                   await global.LexStorage.bindAutoLogHandle(handle);
                   await flushAutoLogWrite(true);
-                  showToast(`📌 Đã liên kết & ghi Log vào "${existing.name}"!`, "success", 3800);
+                  showToast(`Đã liên kết & ghi Log vào "${existing.name}"!`, "success", 3800);
                 }
               },
               { label: "Hủy", cls: "btn-outline" }
@@ -515,7 +544,7 @@
       await global.LexStorage.bindAutoLogHandle(handle);
       const writeRes = await flushAutoLogWrite(true);
       if (writeRes.status === "saved") {
-        showToast(`📌 Đã bật tự động lưu & nạp Log vào "${handle.name}"!`, "success", 4000);
+        showToast(`Đã bật tự động lưu & nạp Log vào "${handle.name}"!`, "success", 4000);
       }
     } catch (err) {
       if (err && err.name !== "AbortError") {
@@ -531,22 +560,24 @@
       return;
     }
     const permText = info.permission === "granted"
-      ? "✅ Đang bật tự động ghi & nạp"
+      ? "Đang bật tự động ghi & nạp"
       : info.permission === "prompt"
-        ? "🔒 Chờ bấm cấp quyền cho phiên mở trình duyệt này"
-        : "⚠️ Mất quyền hoặc không tìm thấy file";
+        ? "Chờ bấm cấp quyền cho phiên mở trình duyệt này"
+        : "Mất quyền hoặc không tìm thấy file";
 
     openModal({
-      title: "📌 Quản lý File Log tự động",
+      title: "Quản lý File Log tự động",
+      icon: "pin",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File đang liên kết: <strong>${escapeHtml(info.name)}</strong><br>
           Trạng thái: <strong>${permText}</strong><br><br>
-          Mỗi khi bạn học xong hoặc sửa bộ từ, LexFlow sẽ tự động ghi đè vào file này (nút <code>💾 Lưu Log</code> ngoài vẫn dùng độc lập bình thường).
+          Mỗi khi bạn học xong hoặc sửa bộ từ, LexFlow sẽ tự động ghi đè vào file này (nút <code>Lưu Log</code> ngoài vẫn dùng độc lập bình thường).
         </p>`,
       actions: [
         {
-          label: info.permission === "prompt" ? "🔓 Cấp quyền & Đồng bộ ngay" : "🔄 Ghi Log vào file ngay",
+          label: info.permission === "prompt" ? "Cấp quyền & Đồng bộ ngay" : "Ghi Log vào file ngay",
+          icon: info.permission === "prompt" ? "unlock" : "refresh",
           cls: "btn-primary",
           onClick: async () => {
             if (info.permission === "prompt") {
@@ -559,7 +590,8 @@
           }
         },
         {
-          label: "📥 Nạp lại Log từ file này",
+          label: "Nạp lại Log từ file này",
+          icon: "download",
           cls: "btn-outline",
           onClick: async () => {
             try {
@@ -571,12 +603,14 @@
           }
         },
         {
-          label: "📂 Chọn file Log khác",
+          label: "Chọn file Log khác",
+          icon: "folder",
           cls: "btn-amber",
           onClick: () => pickAutoLogFile()
         },
         {
-          label: "🗑️ Gỡ liên kết tự động",
+          label: "Gỡ liên kết tự động",
+          icon: "trash",
           cls: "btn-danger",
           onClick: async () => {
             await global.LexStorage.unbindAutoLogHandle();
@@ -606,7 +640,7 @@
   function renderVerbFormsHtml(verbInfo) {
     if (!verbInfo) return "";
     const badgeCls = verbInfo.irregular ? "irregular" : "regular";
-    const badgeText = verbInfo.irregular ? "⭐ Bất quy tắc" : "Có quy tắc";
+    const badgeText = verbInfo.irregular ? `${ico("star")}<span>Bất quy tắc</span>` : "Có quy tắc";
     const cells = [
       { key: "v1", label: "V1 Nguyên thể", val: verbInfo.v1 },
       { key: "v2", label: "V2 Quá khứ", val: verbInfo.v2 },
@@ -616,7 +650,7 @@
     return `
       <div class="dict-verb-box">
         <div class="dict-verb-head">
-          <span class="dict-verb-title">🔤 Bảng chia động từ (V1 · V2 · V3 · V-ing)</span>
+          <span class="dict-verb-title">${ico("list")}<span>Bảng chia động từ (V1 · V2 · V3 · V-ing)</span></span>
           <span class="dict-verb-badge ${badgeCls}">${badgeText}</span>
         </div>
         <div class="dict-verb-grid">
@@ -627,7 +661,7 @@
               return `
                 <button type="button" class="dict-verb-cell${isMatch ? " is-match" : ""}" data-speak="${escapeHtml(speakVal)}" title="Nghe phát âm '${escapeHtml(speakVal)}'">
                   <span class="dict-verb-lbl">${c.label}</span>
-                  <span class="dict-verb-val"><span>${escapeHtml(c.val)}</span><span style="font-size:0.78rem;opacity:0.75;">🔊</span></span>
+                  <span class="dict-verb-val"><span>${escapeHtml(c.val)}</span><span style="display:inline-flex;opacity:0.75;">${ico("volume")}</span></span>
                 </button>`;
             })
             .join("")}
@@ -642,7 +676,7 @@
       return `
         <div class="dict-translate-box">
           <div class="dict-translate-head">
-            <span class="dict-provider-tag">🌐 Google Dịch</span>
+            <span class="dict-provider-tag">${ico("globe")}<span>Google Dịch</span></span>
           </div>
           <div style="font-size:0.86rem;color:var(--red-text);">${escapeHtml(trRes.error || "Không dịch được lúc này.")}</div>
         </div>`;
@@ -654,13 +688,13 @@
       : "";
     const speakText = direction === "vi-en" ? trRes.translated : trRes.text;
     const reverseLookupBtn = direction === "vi-en" && trRes.translated.split(/\s+/).length <= 3
-      ? `<button type="button" class="btn btn-primary btn-sm" id="dict-btn-reverse-lookup" data-word="${escapeHtml(trRes.translated)}" style="margin-top:8px;">📖 Tra từ điển tiếng Anh "${escapeHtml(trRes.translated)}"</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" id="dict-btn-reverse-lookup" data-word="${escapeHtml(trRes.translated)}" style="margin-top:8px;">${ico("book")}<span>Tra từ điển tiếng Anh "${escapeHtml(trRes.translated)}"</span></button>`
       : "";
     return `
       <div class="dict-translate-box">
         <div class="dict-translate-head">
-          <span class="dict-provider-tag">🌐 ${escapeHtml(trRes.provider || "Google Dịch")} (${direction === "vi-en" ? "Việt ➔ Anh" : "Anh ➔ Việt"})</span>
-          <button type="button" class="grammar-mini-speak" id="dict-btn-speak-tr" data-speak="${escapeHtml(speakText)}">🔊 Nghe</button>
+          <span class="dict-provider-tag">${ico("globe")}<span>${escapeHtml(trRes.provider || "Google Dịch")} (${direction === "vi-en" ? "Việt → Anh" : "Anh → Việt"})</span></span>
+          <button type="button" class="grammar-mini-speak" id="dict-btn-speak-tr" data-speak="${escapeHtml(speakText)}">${ico("volume")}<span>Nghe</span></button>
         </div>
         <div class="dict-translate-main">${escapeHtml(trRes.translated)}</div>
         ${posHtml}
@@ -684,7 +718,7 @@
     if (!payload || payload.empty) {
       body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">${
         direction === "vi-en"
-          ? "Nhập từ hoặc câu tiếng Việt ở ô phía trên rồi nhấn <strong>Enter</strong> hoặc <strong>🔍 Tra</strong> để dịch sang tiếng Anh."
+          ? "Nhập từ hoặc câu tiếng Việt ở ô phía trên rồi nhấn <strong>Enter</strong> hoặc <strong>Tra</strong> để dịch sang tiếng Anh."
           : "Nhập một từ, cụm từ hoặc câu tiếng Anh ở ô phía trên để xem <strong>Google Dịch</strong>, bảng chia động từ <strong>V1/V2/V3/V-ing</strong>, IPA và định nghĩa."
       }</p>`;
       return;
@@ -706,7 +740,7 @@
             ipaBadges.push(`<span class="dict-ipa">${escapeHtml(p.text)}</span>`);
           }
           if (p.audio) {
-            const label = p.accent ? `🔊 ${p.accent}` : "🔊 Nghe";
+            const label = p.accent ? `${ico("volume")}<span>${escapeHtml(p.accent)}</span>` : `${ico("volume")}<span>Nghe</span>`;
             audioButtons.push(`<button type="button" class="dict-audio-btn" data-audio="${escapeHtml(p.audio)}">${label}</button>`);
           }
         });
@@ -795,7 +829,7 @@
     const dirBtn = $("dict-dir-toggle");
     const inp = $("dict-search-input");
     if (dirBtn) {
-      dirBtn.textContent = dictDirection === "vi-en" ? "🇻🇳 VI ➔ 🇬🇧 EN" : "🇬🇧 EN ➔ 🇻🇳 VI";
+      dirBtn.textContent = dictDirection === "vi-en" ? "VI → EN" : "EN → VI";
       dirBtn.title = "Bấm để đổi chiều dịch Anh ⇄ Việt";
     }
     if (inp) {
@@ -824,7 +858,7 @@
     }
 
     if (body) {
-      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">⏳ Đang tra &amp; dịch <strong>"${escapeHtml(rawTr)}"</strong>...</p>`;
+      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">Đang tra &amp; dịch <strong>"${escapeHtml(rawTr)}"</strong>...</p>`;
     }
 
     if (dictDirection === "vi-en") {
@@ -883,18 +917,19 @@
     const links = global.LexDict.buildExternalLinks(clean, "en", "vi");
 
     openModal({
-      title: "📖 Tra từ điển & Google Dịch",
+      title: "Tra từ điển & Google Dịch",
+      icon: "book",
       wide: true,
       bodyHtml: `
         <div class="dict-search-row">
-          <button id="dict-dir-toggle" type="button" class="btn btn-outline btn-sm dict-dir-btn" title="Bấm để đổi chiều dịch Anh ⇄ Việt">🇬🇧 EN ➔ 🇻🇳 VI</button>
+          <button id="dict-dir-toggle" type="button" class="btn btn-outline btn-sm dict-dir-btn" title="Bấm để đổi chiều dịch Anh ⇄ Việt">EN → VI</button>
           <input id="dict-search-input" type="text" class="text-input" value="${escapeHtml(clean)}" placeholder="Nhập từ, cụm từ hoặc câu tiếng Anh..." autocomplete="off" spellcheck="false" />
-          <button id="dict-search-btn" type="button" class="btn btn-primary btn-sm">🔍 Tra</button>
+          <button id="dict-search-btn" type="button" class="btn btn-primary btn-sm">${ico("search")}<span>Tra</span></button>
         </div>
         <div class="dict-ext-links">
-          <a id="dict-link-gtrans" class="dict-ext-link" href="${escapeHtml(links.googleTranslateUrl)}" target="_blank" rel="noopener noreferrer">🌐 Mở Google Dịch ↗</a>
-          <a id="dict-link-cambridge" class="dict-ext-link" href="${escapeHtml(links.cambridgeUrl)}" target="_blank" rel="noopener noreferrer">📘 Cambridge ↗</a>
-          <a id="dict-link-oxford" class="dict-ext-link" href="${escapeHtml(links.oxfordUrl)}" target="_blank" rel="noopener noreferrer">📕 Oxford ↗</a>
+          <a id="dict-link-gtrans" class="dict-ext-link" href="${escapeHtml(links.googleTranslateUrl)}" target="_blank" rel="noopener noreferrer">${ico("globe")}<span>Mở Google Dịch</span></a>
+          <a id="dict-link-cambridge" class="dict-ext-link" href="${escapeHtml(links.cambridgeUrl)}" target="_blank" rel="noopener noreferrer">${ico("book")}<span>Cambridge</span></a>
+          <a id="dict-link-oxford" class="dict-ext-link" href="${escapeHtml(links.oxfordUrl)}" target="_blank" rel="noopener noreferrer">${ico("book")}<span>Oxford</span></a>
         </div>
         <div id="dict-result-body" class="dict-result-body"></div>
       `,
@@ -931,8 +966,8 @@
   }
 
   // ── Modals ────────────────────────────────────────────────
-  function openModal({ title, bodyHtml, actions = [], wide = false, inlineActions = false }) {
-    $("modal-title").textContent = title;
+  function openModal({ title, icon = "", bodyHtml, actions = [], wide = false, inlineActions = false }) {
+    $("modal-title").innerHTML = icon ? `${ico(icon)}<span>${escapeHtml(title)}</span>` : escapeHtml(title);
     $("modal-body").innerHTML = bodyHtml;
     const box = document.querySelector("#modal-backdrop .modal-box");
     if (box) box.classList.toggle("modal-wide", !!wide);
@@ -942,7 +977,8 @@
     for (const act of actions) {
       const b = document.createElement("button");
       b.className = `btn ${act.cls || ""}`;
-      b.textContent = act.label;
+      if (act.icon) b.innerHTML = `${ico(act.icon)}<span>${escapeHtml(act.label)}</span>`;
+      else b.textContent = act.label;
       b.onclick = () => {
         if (act.close !== false) closeModal();
         if (act.onClick) act.onClick();
@@ -973,6 +1009,8 @@
     document.querySelectorAll(".tab-pane").forEach((p) => {
       p.classList.toggle("hidden", p.id !== `tab-${tab}`);
     });
+    const greetingBar = $("user-greeting-bar");
+    if (greetingBar) greetingBar.classList.toggle("wide", tab === "grammar" || tab === "stats");
     if (tab === "stats") renderStatsTab();
     if (tab === "quiz") updateQuizMistakeBadge();
     if (tab === "relations") renderRelationsSetup();
@@ -989,7 +1027,8 @@
         </div>`,
       actions: [
         {
-          label: "📄 Tạo file",
+          label: "Tạo file",
+          icon: "file",
           cls: "btn-primary",
           onClick: () => {
             const raw = ($("new-file-name-input").value || "").trim();
@@ -1047,15 +1086,19 @@
       card.classList.remove("due", "waiting");
 
       if (info.count === 0) {
-        sub.textContent = "0 từ";
+        sub.textContent = "0";
+        card.title = `${STAGE_LABELS[stage] || stage}: chưa có từ nào`;
       } else if (info.is_due) {
         card.classList.add("due");
-        sub.textContent = `🔔 ${info.due_count}/${info.count} từ cần ôn`;
+        sub.innerHTML = `${ico("bell")}<span>${info.due_count}/${info.count}</span>`;
+        card.title = `${info.due_count}/${info.count} từ cần ôn ngay`;
       } else if (info.due_time) {
         card.classList.add("waiting");
-        sub.textContent = `📚 ${info.count} từ · còn ${formatCountdown(info.due_time)}`;
+        sub.textContent = `${info.count} · ${formatCountdown(info.due_time)}`;
+        card.title = `${info.count} từ · còn ${formatCountdown(info.due_time)}`;
       } else {
-        sub.textContent = `${info.count} từ`;
+        sub.textContent = `${info.count}`;
+        card.title = `${info.count} từ`;
       }
     }
 
@@ -1063,11 +1106,35 @@
     const mCard = $("srs-card-mistake");
     const mSub = $("srs-sub-mistake");
     mCard.classList.toggle("mistake-has", mistakes.length > 0);
-    mSub.textContent = mistakes.length > 0 ? `⚠️ ${mistakes.length} từ sai` : "0 từ sai";
+    mSub.textContent = mistakes.length > 0 ? `${mistakes.length} sai` : "0";
+    mCard.title = `${mistakes.length} từ hay sai`;
   }
 
   // ── Deck Selector & Deck Bar ──────────────────────────────
+  function renderStreakBadge() {
+    if (typeof getStudyStreakStats !== "function") return null;
+    const info = getStudyStreakStats(52);
+    const pill = $("header-streak-pill");
+    const val = $("header-streak-val");
+    if (val) val.textContent = `${info.currentStreak}`;
+    if (pill) {
+      pill.classList.remove("active", "at-risk", "idle");
+      if (info.studiedToday && info.currentStreak > 0) {
+        pill.classList.add("active");
+        pill.title = `Chuỗi ${info.currentStreak} ngày (Kỷ lục: ${info.longestStreak}) — Đã học ${info.todayCount} lượt hôm nay`;
+      } else if (info.atRisk) {
+        pill.classList.add("at-risk");
+        pill.title = `Chuỗi ${info.currentStreak} ngày đang chờ bạn! Học hôm nay để giữ chuỗi (Kỷ lục: ${info.longestStreak})`;
+      } else {
+        pill.classList.add("idle");
+        pill.title = `Chưa có chuỗi ngày học (Kỷ lục: ${info.longestStreak} ngày) — Bấm để xem chi tiết`;
+      }
+    }
+    return info;
+  }
+
   function renderDeckBar() {
+    renderStreakBadge();
     const state = global.LexStorage.getState();
     const deckIds = Object.keys(state.decks || {});
     const sel = $("deck-select");
@@ -1098,15 +1165,19 @@
       const d = state.decks[id];
       const opt = document.createElement("option");
       opt.value = id;
-      opt.textContent = `📚 ${d.name} (${(d.words || []).length} từ)`;
+      opt.textContent = `${d.name} (${(d.words || []).length} từ)`;
       if (id === state.active_deck_id) opt.selected = true;
       sel.appendChild(opt);
     }
 
     const stats = getDeckStats(state.active_deck_id);
-    $("deck-prog-pill").textContent = `Tiến độ: ${stats.learned}/${stats.total} từ (${stats.percent}%)`;
-    $("deck-today-pill").textContent = `🎯 Hôm nay: ${stats.today_learned}/${stats.daily_limit}`;
-    $("btn-deck-limit").textContent = `⚙️ ${stats.daily_limit} từ/ngày`;
+    const progPill = $("deck-prog-pill");
+    progPill.textContent = `${stats.learned}/${stats.total} (${stats.percent}%)`;
+    progPill.title = `Tiến độ đã học: ${stats.learned}/${stats.total} từ (${stats.percent}%)`;
+    const todayPill = $("deck-today-pill");
+    todayPill.innerHTML = `${ico("target")}<span>${stats.today_learned}/${stats.daily_limit}</span>`;
+    todayPill.title = `Hôm nay đã học: ${stats.today_learned}/${stats.daily_limit} từ`;
+    $("btn-deck-limit").innerHTML = `${ico("settings")}<span>${stats.daily_limit} từ/ngày</span>`;
     $("btn-deck-limit").disabled = false;
     $("btn-deck-review").disabled = stats.learned === 0;
     $("btn-deck-extra").disabled = false;
@@ -1317,6 +1388,9 @@
     renderQuizDeckList();
     rebuildCombinedQuizPool();
     renderRelationsSetup();
+    if (global.LexPet && typeof global.LexPet.syncFromState === "function") {
+      global.LexPet.syncFromState();
+    }
     if (!$("vocab-editor-drawer").classList.contains("hidden")) renderVocabEditorTab();
     if (!$("quiz-editor-drawer").classList.contains("hidden")) renderQuizEditorTable();
     if (!$("rel-editor-drawer").classList.contains("hidden")) renderRelEditor();
@@ -1394,7 +1468,8 @@
   function openMissingFileModal({ kind, id, reason, onRecovered, onDeleted }) {
     const displayName = getDeckDisplayName(kind, id);
     openModal({
-      title: "⚠️ Không mở được file đang học",
+      title: "Không mở được file đang học",
+      icon: "alert",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
           File / bộ đang học dở: <strong>${escapeHtml(displayName)}</strong><br><br>
@@ -1403,12 +1478,14 @@
         </p>`,
       actions: [
         {
-          label: "📂 Chọn lại đường dẫn / file",
+          label: "Chọn lại đường dẫn / file",
+          icon: "folder",
           cls: "btn-primary",
           onClick: () => relinkDeckFromPicker(kind, id, onRecovered)
         },
         {
-          label: "🗑️ Xóa đi",
+          label: "Xóa đi",
+          icon: "trash",
           cls: "btn-danger",
           onClick: async () => {
             await deleteDeckByKind(kind, id);
@@ -1463,7 +1540,7 @@
     if (!trainer) return;
     const tot = trainer.correctCount + trainer.wrongCount;
     const acc = tot ? Math.round((trainer.correctCount * 100) / tot) : 0;
-    $("session-stats-line").textContent = `✅ ${trainer.correctCount}  ❌ ${trainer.wrongCount}  |  🎯 ${acc}%  |  🔥 ${trainer.streak}`;
+    $("session-stats-line").innerHTML = `${ico("check", "ico-green")}<span>${trainer.correctCount}</span> ${ico("x", "ico-red")}<span>${trainer.wrongCount}</span><span class="stat-sep">|</span>${ico("target", "ico-accent")}<span>${acc}%</span><span class="stat-sep">|</span>${ico("flame", "ico-amber")}<span>${trainer.streak}</span>`;
   }
 
   function startTrainer(opts) {
@@ -1569,18 +1646,18 @@
     $("completion-view").classList.add("hidden");
 
     if (trainer.currentStyle === "flashcard") {
-      $("direction-banner").textContent = "🎴 Bước 1: Flashcard — Xem từ mới & ví dụ (Space hoặc Click để lật)";
+      $("direction-banner").textContent = "Bước 1 · Flashcard — Space hoặc bấm thẻ để lật";
       $("fc-word").textContent = word.en;
       $("fc-pos").textContent = word.pos ? `(${word.pos})` : "";
       $("fc-meaning").textContent = word.vi;
-      $("fc-example").textContent = word.example ? `📖 ${word.example}` : "";
-      $("fc-example-vi").textContent = word.translate_example ? `🇻🇳 ${word.translate_example}` : "";
+      $("fc-example").textContent = word.example ? word.example : "";
+      $("fc-example-vi").textContent = word.translate_example ? word.translate_example : "";
       $("flashcard-el").classList.remove("flipped");
-      $("btn-fc-action").textContent = "🔄 Lật thẻ xem nghĩa (Space)";
+      $("btn-fc-action").innerHTML = `${ico("refresh")}<span>Lật thẻ xem nghĩa (Space)</span>`;
       $("btn-fc-action").className = "btn btn-primary btn-lg";
       $("flashcard-view").classList.remove("hidden");
     } else if (trainer.currentStyle === "multiple_choice") {
-      $("direction-banner").textContent = "🎯 Bước 2: Trắc nghiệm (Anh ➔ Việt) — Chọn đáp án đúng [1-4]";
+      $("direction-banner").textContent = "Bước 2 · Trắc nghiệm — Chọn nghĩa đúng (phím 1–4)";
       const q = trainer.getQuestion();
       $("mc-prompt-word").textContent = q.question;
       $("mc-prompt-pos").textContent = q.type ? `(${q.type})` : "";
@@ -1597,7 +1674,13 @@
       });
       $("mc-view").classList.remove("hidden");
     } else {
-      $("direction-banner").textContent = "⌨️ Bước 3: Gõ phản xạ (Việt ➔ Anh) — Gõ từ tiếng Anh tương ứng";
+      $("direction-banner").textContent = "Bước 3 · Gõ phản xạ — Nhập từ tiếng Anh tương ứng";
+      typingHintLevel = 0;
+      const hintEl = $("typing-hint-display");
+      if (hintEl) {
+        hintEl.textContent = "";
+        hintEl.classList.add("hidden");
+      }
       const q = trainer.getQuestion();
       $("typing-prompt-word").textContent = q.question;
       $("typing-prompt-pos").textContent = q.type ? `(${q.type})` : "";
@@ -1609,12 +1692,45 @@
     }
   }
 
+  function revealTypingHint() {
+    if (!trainer || trainer.currentStyle !== "typing_en" || !trainer.current || waitingForNext) return;
+    const answer = String(trainer.current.en || "").trim();
+    if (!answer) return;
+    const letterPositions = [];
+    for (let i = 0; i < answer.length; i++) {
+      if (/[a-zA-Z0-9]/.test(answer[i])) letterPositions.push(i);
+    }
+    if (typingHintLevel < letterPositions.length) typingHintLevel++;
+    const shownSet = new Set(letterPositions.slice(0, typingHintLevel));
+    const masked = answer.split("").map((ch, idx) => {
+      if (!/[a-zA-Z0-9]/.test(ch)) return ch === " " ? "  " : ch;
+      return shownSet.has(idx) ? ch : "_";
+    }).join(" ");
+    const hintEl = $("typing-hint-display");
+    if (hintEl) {
+      hintEl.textContent = masked;
+      hintEl.classList.remove("hidden");
+    }
+    const input = $("typing-input");
+    if (input) input.focus();
+  }
+
+  function toggleFocusMode(force) {
+    const next = typeof force === "boolean"
+      ? force
+      : !document.body.classList.contains("focus-mode");
+    document.body.classList.toggle("focus-mode", next);
+    const btn = $("btn-focus-mode");
+    if (btn) btn.setAttribute("aria-pressed", next ? "true" : "false");
+    if (next) closeAllPopovers();
+  }
+
   function onFlashcardAction() {
     if (!trainer || trainer.currentStyle !== "flashcard" || sessionCompleted) return;
     if (!fcFlipped) {
       fcFlipped = true;
       $("flashcard-el").classList.add("flipped");
-      $("btn-fc-action").textContent = "Tiếp tục sang từ tiếp theo ➔ (Space / Enter)";
+      $("btn-fc-action").innerHTML = `<span>Tiếp tục sang từ tiếp theo → (Space / Enter)</span>`;
       $("btn-fc-action").className = "btn btn-success btn-lg";
       speakEnglish(trainer.current.en, null, false);
     } else {
@@ -1662,7 +1778,7 @@
       $("feedback-line").className = "feedback-line err";
     }
     if (word.example) {
-      $("example-note").textContent = `📖 ${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
+      $("example-note").textContent = `${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
     }
 
     updateSessionStatsLine();
@@ -1701,7 +1817,7 @@
     }
 
     if (word.example) {
-      $("example-note").textContent = `📖 ${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
+      $("example-note").textContent = `${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
     }
 
     updateSessionStatsLine();
@@ -1722,7 +1838,7 @@
     $("learn-empty-view").classList.add("hidden");
     $("feedback-line").textContent = "";
     $("example-note").textContent = "";
-    $("direction-banner").textContent = "🎉 Hoàn thành phiên học!";
+    $("direction-banner").textContent = "Hoàn thành phiên học!";
     $("learn-progress-fill").style.width = "100%";
 
     if (trainer && trainer.batchWords.length) {
@@ -1753,13 +1869,13 @@
     if (trainer && trainer.sourceType === "review" && trainer.stage) {
       const nextS = NEXT_STAGE[trainer.stage];
       msg = `Hoàn thành ôn tập chặng ${STAGE_LABELS[trainer.stage]}!\n` +
-        `✅ ${trainer.passedWords.length} từ thăng cấp lên ${nextS === "30min" ? "đã thuộc hoàn toàn" : STAGE_LABELS[nextS]}` +
-        (trainer.failedWords.length ? ` • 🔁 ${trainer.failedWords.length} từ hẹn ôn lại.` : ".");
+        `✔ ${trainer.passedWords.length} từ thăng cấp lên ${nextS === "30min" ? "đã thuộc hoàn toàn" : STAGE_LABELS[nextS]}` +
+        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ hẹn ôn lại.` : ".");
     } else if (trainer && trainer.sourceType === "mistake") {
       msg = "Hoàn thành phiên chữa lỗi! Các từ trả lời đúng đã được gỡ khỏi danh sách Mistakes.";
     } else if (stats) {
-      msg = `📅 Hôm nay: ${stats.today_learned}/${stats.daily_limit} từ mới • 📚 Tổng tiến độ: ${stats.learned}/${stats.total} từ (${stats.percent}%).\n` +
-        `⏰ Các từ hoàn thành đã được nạp độc lập vào mốc SRS 30 phút.`;
+      msg = `Hôm nay: ${stats.today_learned}/${stats.daily_limit} từ mới · Tổng tiến độ: ${stats.learned}/${stats.total} từ (${stats.percent}%).\n` +
+        `Các từ hoàn thành đã được nạp độc lập vào mốc SRS 30 phút.`;
     }
     $("comp-summary-text").textContent = msg;
 
@@ -1769,14 +1885,14 @@
     if (activeId && state.decks[activeId] && stats) {
       const btnExtra = document.createElement("button");
       btnExtra.className = "btn btn-primary btn-lg";
-      btnExtra.textContent = `➕ Học tiếp ${stats.daily_limit} từ mới tiếp theo (${activeId})`;
+      btnExtra.innerHTML = `${ico("plus")}<span>Học tiếp ${stats.daily_limit} từ mới tiếp theo (${escapeHtml(activeId)})</span>`;
       btnExtra.onclick = () => startTrainer({ sourceType: "deck", deckId: activeId, studyMode: "daily", extraBatch: true });
       actions.appendChild(btnExtra);
 
       if (stats.today_learned > 0) {
         const btnToday = document.createElement("button");
         btnToday.className = "btn btn-outline";
-        btnToday.textContent = `🔁 Ôn lại ${stats.today_learned} từ đã học hôm nay`;
+        btnToday.innerHTML = `${ico("repeat")}<span>Ôn lại ${stats.today_learned} từ đã học hôm nay</span>`;
         btnToday.onclick = () => startTrainer({ sourceType: "deck", deckId: activeId, studyMode: "today" });
         actions.appendChild(btnToday);
       }
@@ -1784,7 +1900,7 @@
 
     const btnSave = document.createElement("button");
     btnSave.className = "btn btn-success";
-    btnSave.textContent = "💾 Lưu file Log ngay (.json)";
+    btnSave.innerHTML = `${ico("save")}<span>Lưu file Log ngay (.json)</span>`;
     btnSave.onclick = handleSaveLogClick;
     actions.appendChild(btnSave);
 
@@ -1797,7 +1913,8 @@
   function showQuotaReachedModal(deckId) {
     const stats = getDeckStats(deckId);
     openModal({
-      title: "🎉 Đã đạt mục tiêu hôm nay!",
+      title: "Đã đạt mục tiêu hôm nay!",
+      icon: "award",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.92rem;">
           Bộ từ: <strong>${escapeHtml(deckId)}</strong><br>
@@ -1806,19 +1923,22 @@
         </p>`,
       actions: [
         {
-          label: `➕ Học tiếp ${stats.daily_limit} từ mới tiếp theo`,
+          label: `Học tiếp ${stats.daily_limit} từ mới tiếp theo`,
+          icon: "plus",
           cls: "btn-primary",
           onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "daily", extraBatch: true })
         },
         ...(stats.today_learned > 0
           ? [{
-              label: `🔁 Ôn lại ${stats.today_learned} từ hôm nay`,
+              label: `Ôn lại ${stats.today_learned} từ hôm nay`,
+          icon: "repeat",
               cls: "btn-outline",
               onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "today" })
             }]
           : []),
         {
-          label: `📚 Ôn toàn bộ ${stats.learned} từ đã học`,
+          label: `Ôn toàn bộ ${stats.learned} từ đã học`,
+          icon: "library",
           cls: "btn-success",
           onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "learned" })
         },
@@ -1841,23 +1961,27 @@
       : "hôm nay";
 
     openModal({
-      title: "🔁 Chọn chế độ ôn tập",
+      title: "Chọn chế độ ôn tập",
+      icon: "repeat",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Ôn lại từ vựng trong bộ <strong>${escapeHtml(deckId)}</strong> theo lộ trình 3 bước:</p>`,
       actions: [
         ...(todayInfo.words.length > 0
           ? [{
-              label: `📅 Ôn ${todayInfo.words.length} từ học ${todayLabel}`,
+              label: `Ôn ${todayInfo.words.length} từ học ${todayLabel}`,
+          icon: "calendar",
               cls: "btn-primary",
               onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "today" })
             }]
           : []),
         {
-          label: `📚 Ôn toàn bộ ${stats.learned} từ đã học`,
+          label: `Ôn toàn bộ ${stats.learned} từ đã học`,
+          icon: "library",
           cls: "btn-success",
           onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "learned" })
         },
         {
-          label: "⚡ Học tất cả từ trong bộ (Cram)",
+          label: "Học tất cả từ trong bộ (Cram)",
+          icon: "zap",
           cls: "btn-amber",
           onClick: () => startTrainer({ sourceType: "deck", deckId, studyMode: "all" })
         },
@@ -1872,7 +1996,8 @@
     const stats = getDeckStats(deckId);
     const presets = [5, 10, 15, 20, 30, 50];
     openModal({
-      title: "⚙️ Đặt mục tiêu số từ mới mỗi ngày",
+      title: "Đặt mục tiêu số từ mới mỗi ngày",
+      icon: "settings",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.86rem;">Hiện tại: <strong>${stats.daily_limit} từ/ngày</strong></p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;" id="limit-preset-row">
@@ -1918,7 +2043,8 @@
 
     const remain = summary.due_time ? `còn ${formatCountdown(summary.due_time)}` : "chưa đến hạn";
     openModal({
-      title: "⏰ Ôn tập sớm",
+      title: "Ôn tập sớm",
+        icon: "clock",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
         Các từ ở mốc <strong>${STAGE_LABELS[stage]}</strong> (${remain} mới đến hạn).<br><br>
         Bạn có muốn chủ động ôn sớm toàn bộ <strong>${summary.count} từ</strong> này không?
@@ -1942,13 +2068,15 @@
       .map((s) => `<li><strong>${STAGE_LABELS[s]}</strong>: ${summary[s].due_count} từ đã đến hạn</li>`)
       .join("");
     openModal({
-      title: "⏰ Nhắc ôn tập đến hạn",
+      title: "Nhắc ôn tập đến hạn",
+        icon: "bell",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">Bạn có từ vựng đã đến hạn ôn tập theo chu trình SRS:</p>
                  <ul style="margin:6px 0 6px 20px;color:#fcd34d;font-size:0.9rem;">${listHtml}</ul>
                  <p style="color:var(--text-muted);font-size:0.85rem;">Chọn một chặng bên dưới để ôn ngay hoặc để sau:</p>`,
       actions: [
         ...due.map((s) => ({
-          label: `🔔 Ôn ${STAGE_LABELS[s]} (${summary[s].due_count} từ)`,
+          label: `Ôn ${STAGE_LABELS[s]} (${summary[s].due_count} từ)`,
+        icon: "bell",
           cls: "btn-amber",
           onClick: () => startTrainer({ sourceType: "review", stage: s, reviewAll: false })
         })),
@@ -1971,28 +2099,29 @@
 
   function openDonateModal() {
     openModal({
-      title: "☕ Ủng hộ tác giả — LexFlow",
+      title: "Ủng hộ tác giả — LexFlow",
+      icon: "coffee",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.9rem;line-height:1.55;">
           Cảm ơn bạn đã sử dụng <strong>LexFlow</strong>! Nếu ứng dụng giúp ích cho việc học của bạn,
-          bạn có thể mời tác giả <strong>Nguyễn Lê Anh Tuấn</strong> một ly cà phê nhé 💙
+          bạn có thể mời tác giả <strong>Nguyễn Lê Anh Tuấn</strong> một ly cà phê nhé.
         </p>
         <div class="donate-box">
           <div class="donate-info">
-            <span class="donate-label">📱 Ví điện tử MOMO</span>
+            <span class="donate-label">${ico("wallet")}<span>Ví điện tử MOMO</span></span>
             <span class="donate-val">0835787489</span>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-copy-momo">📋 Copy</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-copy-momo">${ico("copy")}<span>Copy</span></button>
         </div>
         <div class="donate-box">
           <div class="donate-info">
-            <span class="donate-label">🏦 Ngân hàng MBbank</span>
+            <span class="donate-label">${ico("landmark")}<span>Ngân hàng MBbank</span></span>
             <span class="donate-val">240120076868</span>
           </div>
-          <button type="button" class="btn btn-success btn-sm" id="btn-copy-mb">📋 Copy</button>
+          <button type="button" class="btn btn-success btn-sm" id="btn-copy-mb">${ico("copy")}<span>Copy</span></button>
         </div>
         <p style="color:var(--text-muted);font-size:0.8rem;text-align:center;">
-          Chúc bạn học tập thật tốt và bứt phá mục tiêu từ vựng 🚀
+          Chúc bạn học tập thật tốt và bứt phá mục tiêu từ vựng!
         </p>`,
       actions: [{ label: "Đóng", cls: "btn-outline" }]
     });
@@ -2030,7 +2159,10 @@
     });
   }
 
-  function openPersonalizeModal() {
+  function openPersonalizeModal(initialTab = "appearance") {
+    const startTab = typeof initialTab === "string" && ["appearance", "profile", "study"].includes(initialTab)
+      ? initialTab
+      : "appearance";
     const state = global.LexStorage.getState();
     const s = getSettings();
     const snapshot = Object.assign({}, s);
@@ -2048,23 +2180,24 @@
       { id: "sakura", name: "Sakura", dot: "#fce7f3" },
       { id: "paper", name: "Giấy ấm", dot: "#f6f1e7" },
       { id: "mint", name: "Bạc hà", dot: "#dcfce7" },
-      { id: "custom", name: "🎨 Tự chọn", dot: "conic-gradient(#3b82f6, #ec4899, #22c55e, #f59e0b, #3b82f6)" }
+      { id: "custom", name: "Tự chọn", dot: "conic-gradient(#3b82f6, #ec4899, #22c55e, #f59e0b, #3b82f6)" }
     ];
     const accents = ["#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#a855f7", "#06b6d4"];
 
     openModal({
-      title: "⚙️ Cài đặt & Cá nhân hóa",
+      title: "Cài đặt & Cá nhân hóa",
+      icon: "settings",
       wide: true,
       inlineActions: true,
       bodyHtml: `
         <div class="modal-tabs" id="ps-modal-tabs" role="tablist">
-          <button type="button" class="modal-tab-btn active" data-pstab="appearance">🎨 Giao diện</button>
-          <button type="button" class="modal-tab-btn" data-pstab="profile">🖼️ Hình nền &amp; Hồ sơ</button>
-          <button type="button" class="modal-tab-btn" data-pstab="study">🎧 Học &amp; Âm thanh</button>
+          <button type="button" class="modal-tab-btn ${startTab === "appearance" ? "active" : ""}" data-pstab="appearance">${ico("palette")}<span>Giao diện</span></button>
+          <button type="button" class="modal-tab-btn ${startTab === "profile" ? "active" : ""}" data-pstab="profile">${ico("image")}<span>Hình nền &amp; Hồ sơ</span></button>
+          <button type="button" class="modal-tab-btn ${startTab === "study" ? "active" : ""}" data-pstab="study">${ico("headphones")}<span>Học &amp; Âm thanh</span></button>
         </div>
         <div style="display:flex;flex-direction:column;gap:12px;max-height:58vh;overflow-y:auto;padding-right:4px;margin-top:4px;">
           <!-- Tab 1: Giao diện -->
-          <div id="ps-pane-appearance" class="ps-tab-pane" style="display:flex;flex-direction:column;gap:12px;">
+          <div id="ps-pane-appearance" class="ps-tab-pane ${startTab === "appearance" ? "" : "hidden"}" style="display:flex;flex-direction:column;gap:12px;">
             <div class="field-group">
               <label>Giao diện màu sắc (Theme)</label>
               <div class="theme-swatches" id="ps-theme-grid">
@@ -2102,8 +2235,8 @@
               <div class="field-group">
                 <label>Kiểu nền khung (Surface)</label>
                 <select id="ps-surface-style" class="select-input">
-                  <option value="glass" ${(s.surfaceStyle || "glass") === "glass" ? "selected" : ""}>✨ Kính mờ (Frosted Glass)</option>
-                  <option value="solid" ${s.surfaceStyle === "solid" ? "selected" : ""}>⬛ Nền đặc (Solid)</option>
+                  <option value="glass" ${(s.surfaceStyle || "glass") === "glass" ? "selected" : ""}>Kính mờ (Frosted Glass)</option>
+                  <option value="solid" ${s.surfaceStyle === "solid" ? "selected" : ""}>Nền đặc (Solid)</option>
                 </select>
               </div>
               <div class="field-group">
@@ -2133,12 +2266,12 @@
           </div>
 
           <!-- Tab 2: Hình nền & Hồ sơ -->
-          <div id="ps-pane-profile" class="ps-tab-pane hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div id="ps-pane-profile" class="ps-tab-pane ${startTab === "profile" ? "" : "hidden"}" style="display:flex;flex-direction:column;gap:12px;">
             <div class="field-group">
               <label>Ảnh nền cá nhân (Wallpaper)</label>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" id="ps-bg-pick" class="btn btn-outline btn-sm">🖼️ Chọn ảnh từ máy</button>
-                <button type="button" id="ps-bg-clear" class="btn btn-outline btn-sm">🗑️ Xóa ảnh nền</button>
+                <button type="button" id="ps-bg-pick" class="btn btn-outline btn-sm">${ico("image")}<span>Chọn ảnh từ máy</span></button>
+                <button type="button" id="ps-bg-clear" class="btn btn-outline btn-sm">${ico("trash")}<span>Xóa ảnh nền</span></button>
                 <input id="ps-bg-file" type="file" accept="image/*" class="hidden" />
               </div>
               <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-top:8px;">
@@ -2166,13 +2299,13 @@
           </div>
 
           <!-- Tab 3: Học & Âm thanh -->
-          <div id="ps-pane-study" class="ps-tab-pane hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div id="ps-pane-study" class="ps-tab-pane ${startTab === "study" ? "" : "hidden"}" style="display:flex;flex-direction:column;gap:12px;">
             <div class="form-grid" style="grid-template-columns:1fr 1fr;">
               <div class="field-group">
                 <label>Giọng đọc phát âm</label>
                 <select id="ps-tts-lang" class="select-input">
-                  <option value="en-US" ${s.ttsLang === "en-US" ? "selected" : ""}>🇺🇸 Tiếng Anh (US)</option>
-                  <option value="en-GB" ${s.ttsLang === "en-GB" ? "selected" : ""}>🇬🇧 Tiếng Anh (UK)</option>
+                  <option value="en-US" ${s.ttsLang === "en-US" ? "selected" : ""}>Tiếng Anh (US)</option>
+                  <option value="en-GB" ${s.ttsLang === "en-GB" ? "selected" : ""}>Tiếng Anh (UK)</option>
                 </select>
               </div>
               <div class="field-group">
@@ -2184,10 +2317,10 @@
             <div class="field-group">
               <label>Tốc độ chuyển câu sau khi trả lời</label>
               <select id="ps-autonext" class="select-input">
-                <option value="fast" ${s.autoNextSpeed === "fast" ? "selected" : ""}>⚡ Nhanh (0.45s)</option>
-                <option value="normal" ${s.autoNextSpeed === "normal" ? "selected" : ""}>⏱️ Vừa (0.95s)</option>
-                <option value="slow" ${s.autoNextSpeed === "slow" ? "selected" : ""}>🐢 Chậm (1.8s)</option>
-                <option value="manual" ${s.autoNextSpeed === "manual" ? "selected" : ""}>✋ Thủ công (Tự bấm Enter/Space)</option>
+                <option value="fast" ${s.autoNextSpeed === "fast" ? "selected" : ""}>Nhanh (0.45s)</option>
+                <option value="normal" ${s.autoNextSpeed === "normal" ? "selected" : ""}>Vừa (0.95s)</option>
+                <option value="slow" ${s.autoNextSpeed === "slow" ? "selected" : ""}>Chậm (1.8s)</option>
+                <option value="manual" ${s.autoNextSpeed === "manual" ? "selected" : ""}>Thủ công (Tự bấm Enter/Space)</option>
               </select>
             </div>
 
@@ -2206,7 +2339,8 @@
         </div>`,
       actions: [
         {
-          label: "💾 Lưu cài đặt cá nhân",
+          label: "Lưu cài đặt cá nhân",
+          icon: "save",
           cls: "btn-primary",
           onClick: () => {
             global.LexStorage.saveState(true);
@@ -2214,7 +2348,8 @@
           }
         },
         {
-          label: "🔄 Khôi phục mặc định",
+          label: "Khôi phục mặc định",
+          icon: "refresh",
           cls: "btn-outline",
           onClick: () => {
             state.settings = global.LexStorage.defaultSettings();
@@ -2291,6 +2426,7 @@
           updateLive({ uiBlur: v });
         };
       }
+      if (startTab === "profile") $("ps-name").focus();
       $("ps-name").oninput = (e) => updateLive({ userName: e.target.value });
       $("ps-motto").oninput = (e) => updateLive({ motto: e.target.value });
       $("ps-font").onchange = (e) => updateLive({ fontFamily: e.target.value });
@@ -2516,7 +2652,7 @@
   function updateQuizMistakeBadge() {
     const cnt = (global.LexStorage.getState().quiz_mistakes || []).length;
     const btn = $("btn-quiz-mistakes");
-    btn.textContent = cnt > 0 ? `⚠️ Ôn câu sai (${cnt} câu)` : "⚠️ Câu sai (0)";
+    btn.innerHTML = cnt > 0 ? `${ico("alert")}<span>Ôn câu sai (${cnt} câu)</span>` : `${ico("alert")}<span>Câu sai (0)</span>`;
     btn.disabled = cnt === 0;
   }
 
@@ -2539,8 +2675,8 @@
       chip.className = `quiz-deck-chip ${d.selected ? "selected" : ""}`;
       chip.innerHTML = `
         <input type="checkbox" ${d.selected ? "checked" : ""} />
-        <span>📄 ${escapeHtml(d.sourceName || name)} (${(d.items || []).length} câu)</span>
-        <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">🔗</button>
+        <span>${ico("file")}<span>${escapeHtml(d.sourceName || name)} (${(d.items || []).length} câu)</span></span>
+        <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">${ico("link")}</button>
         <button type="button" class="quiz-deck-del" title="Xóa bộ đề này">✕</button>
       `;
       const cb = chip.querySelector("input");
@@ -2582,7 +2718,7 @@
       return;
     }
 
-    const labelPrefix = selectedNames.length === 1 ? `📄 ${selectedNames[0]}` : `📚 Đang trộn ${selectedNames.length} file`;
+    const labelPrefix = selectedNames.length === 1 ? selectedNames[0] : `Đang trộn ${selectedNames.length} file`;
     $("quiz-file-label").textContent = `${labelPrefix} (${combined.length} câu)`;
     const slider = $("quiz-num-slider");
     const maxVal = Math.min(combined.length, 150);
@@ -2740,11 +2876,11 @@
     if (useTimer) {
       $("quiz-timer-row").classList.remove("hidden");
       let left = totalSecs;
-      $("quiz-timer-label").textContent = `⏱ ${left}s`;
+      $("quiz-timer-label").innerHTML = `${ico("clock")}<span>${left}s</span>`;
       bar.style.width = "100%";
       quizTimerId = setInterval(() => {
         left--;
-        $("quiz-timer-label").textContent = `⏱ ${left}s`;
+        $("quiz-timer-label").innerHTML = `${ico("clock")}<span>${left}s</span>`;
         bar.style.width = `${(left / totalSecs) * 100}%`;
         if (left <= 3) bar.classList.add("timer-fill-danger");
         if (left <= 0) {
@@ -2787,7 +2923,7 @@
       const ansTxt = quizCurrent[ansLbl] || "";
       $("quiz-result-line").textContent = chosen
         ? `✘ Sai! Đáp án: ${ansLbl}. ${ansTxt}`
-        : `⏱ Hết giờ! Đáp án: ${ansLbl}. ${ansTxt}`;
+        : `Hết giờ! Đáp án: ${ansLbl}. ${ansTxt}`;
       $("quiz-result-line").className = "feedback-line err";
 
       const key = quizCurrent.question.trim().toLowerCase();
@@ -2805,15 +2941,19 @@
     stopQuizTimers();
     const tot = quizCorrect + quizWrong;
     const acc = tot ? Math.round((quizCorrect * 100) / tot) : 0;
-    global.LexSRS.appendSessionLog({
-      type: "quiz",
-      title: quizInMistakeMode ? "Luyện câu sai Trắc nghiệm" : "Làm bài Trắc nghiệm",
-      learned_new: 0,
-      correct: quizCorrect,
-      wrong: quizWrong,
-      accuracy: acc,
-      words: []
-    });
+    if (tot > 0) {
+      global.LexSRS.appendSessionLog({
+        type: "quiz",
+        title: quizInMistakeMode ? "Luyện câu sai Trắc nghiệm" : "Làm bài Trắc nghiệm",
+        isSrsOrMistake: Boolean(quizInMistakeMode),
+        learned_new: 0,
+        correct: quizCorrect,
+        wrong: quizWrong,
+        accuracy: acc,
+        words: []
+      });
+    }
+    renderStreakBadge();
     $("quiz-play-area").classList.add("hidden");
     $("quiz-setup-area").classList.remove("hidden");
     updateQuizMistakeBadge();
@@ -2875,15 +3015,19 @@
       const info = summary[stage];
       card.classList.remove("due", "waiting");
       if (info.count === 0) {
-        sub.textContent = "0 câu";
+        sub.textContent = "0";
+        card.title = `${STAGE_LABELS[stage] || stage}: chưa có câu nào`;
       } else if (info.is_due) {
         card.classList.add("due");
-        sub.textContent = `🔔 ${info.due_count}/${info.count} câu cần ôn`;
+        sub.innerHTML = `${ico("bell")}<span>${info.due_count}/${info.count}</span>`;
+        card.title = `${info.due_count}/${info.count} câu cần ôn ngay`;
       } else if (info.due_time) {
         card.classList.add("waiting");
-        sub.textContent = `📚 ${info.count} câu · còn ${formatCountdown(info.due_time)}`;
+        sub.textContent = `${info.count} · ${formatCountdown(info.due_time)}`;
+        card.title = `${info.count} câu · còn ${formatCountdown(info.due_time)}`;
       } else {
-        sub.textContent = `${info.count} câu`;
+        sub.textContent = `${info.count}`;
+        card.title = `${info.count} câu`;
       }
     });
 
@@ -2892,13 +3036,14 @@
     const mSub = $("rel-srs-sub-mistake");
     if (mCard && mSub) {
       mCard.classList.toggle("mistake-has", mistakes.length > 0);
-      mSub.textContent = mistakes.length > 0 ? `⚠️ ${mistakes.length} câu sai` : "0 câu sai";
+      mSub.textContent = mistakes.length > 0 ? `${mistakes.length} sai` : "0";
+      mCard.title = `${mistakes.length} câu hay sai`;
     }
 
     const navBtn = $("nav-tab-relations");
     if (navBtn) {
       const totalDue = global.LexSRS.getAllRelDueCount();
-      navBtn.textContent = totalDue > 0 ? `🔗 Đồng / Trái nghĩa (🔔 ${totalDue})` : "🔗 Đồng / Trái nghĩa";
+      navBtn.textContent = totalDue > 0 ? `Đồng/Trái (${totalDue})` : "Đồng/Trái";
     }
   }
 
@@ -2906,14 +3051,21 @@
     const isSyn = relMode === "synonym";
     $("btn-rel-mode-syn").className = `rel-mode-btn ${isSyn ? "active-syn" : ""}`;
     $("btn-rel-mode-ant").className = `rel-mode-btn ${!isSyn ? "active-ant" : ""}`;
-    $("btn-rel-load").textContent = isSyn
-      ? "📂 Chọn file Đồng nghĩa (.csv/.xlsx)"
-      : "📂 Chọn file Trái nghĩa (.csv/.xlsx)";
-    $("rel-bar-title").textContent = isSyn ? "🟢 Đồng nghĩa (Synonyms)" : "🔴 Trái nghĩa (Antonyms)";
+    $("btn-rel-load").innerHTML = isSyn
+      ? `${ico("folder")}<span>Chọn file Đồng nghĩa (.csv/.xlsx)</span>`
+      : `${ico("folder")}<span>Chọn file Trái nghĩa (.csv/.xlsx)</span>`;
+    $("rel-bar-title").textContent = isSyn ? "Đồng nghĩa (Synonyms)" : "Trái nghĩa (Antonyms)";
+    if ($("rel-mode-subtitle")) {
+      $("rel-mode-subtitle").textContent = isSyn
+        ? "Mỗi từ trên cùng 1 dòng đều được hỏi 1 lần; nhiễu lấy từ các dòng khác."
+        : "Mỗi từ ngoài cột 1 đều được hỏi; đáp án nhiễu lấy từ cột 1.";
+    }
 
     $("rel-guide-box").innerHTML = isSyn
-      ? `<strong>🟢 Quy tắc Đồng nghĩa (.csv / .xlsx):</strong> Mỗi dòng gồm các từ đồng nghĩa với nhau (vd: <code>happy, joyful, cheerful, glad</code>). Hệ thống tách <strong>mỗi từ trên dòng thành 1 câu hỏi riêng</strong> để không bỏ sót từ nào; 3 đáp án nhiễu lấy ngẫu nhiên từ <strong>3 dòng khác nhau</strong>.`
-      : `<strong>🔴 Quy tắc Trái nghĩa (.csv / .xlsx):</strong> Cột 1 là từ gốc, các cột sau là các từ trái nghĩa (vd: <code>hot, cold, freezing, chilly</code>). Hệ thống hỏi <strong>từng từ ở các cột sau (khác cột 1)</strong> để tìm từ trái nghĩa ở cột 1; 3 đáp án nhiễu lấy ngẫu nhiên từ <strong>cột 1 của các dòng khác</strong>.`;
+      ? `<strong><span class="rel-dot" style="color:var(--green-text);"></span>Quy tắc Đồng nghĩa (.csv / .xlsx):</strong> Mỗi dòng gồm các từ đồng nghĩa với nhau (vd: <code>happy, joyful, cheerful, glad</code>). Hệ thống tách <strong>mỗi từ trên dòng thành 1 câu hỏi riêng</strong> để không bỏ sót từ nào; 3 đáp án nhiễu lấy ngẫu nhiên từ <strong>3 dòng khác nhau</strong>.`
+      : `<strong><span class="rel-dot" style="color:var(--red-text);"></span>Quy tắc Trái nghĩa (.csv / .xlsx):</strong> Cột 1 là từ gốc, các cột sau là các từ trái nghĩa (vd: <code>hot, cold, freezing, chilly</code>). Hệ thống hỏi <strong>từng từ ở các cột sau (khác cột 1)</strong> để tìm từ trái nghĩa ở cột 1; 3 đáp án nhiễu lấy ngẫu nhiên từ <strong>cột 1 của các dòng khác</strong>.`;
+
+    renderRelPromptBox();
 
     const state = global.LexStorage.getState();
     const store = state[getRelDeckStoreKey()] || {};
@@ -2932,8 +3084,8 @@
         chip.className = `quiz-deck-chip ${d.selected ? "selected" : ""}`;
         chip.innerHTML = `
           <input type="checkbox" ${d.selected ? "checked" : ""} />
-          <span>📄 ${escapeHtml(d.sourceName || name)} (${(d.items || []).length} dòng)</span>
-          <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">🔗</button>
+          <span>${ico("file")}<span>${escapeHtml(d.sourceName || name)} (${(d.items || []).length} dòng)</span></span>
+          <button type="button" class="quiz-deck-relink" title="Chọn lại đường dẫn / file (giữ tiến độ)">${ico("link")}</button>
           <button type="button" class="quiz-deck-del" title="Xóa file này">✕</button>
         `;
         const cb = chip.querySelector("input");
@@ -2966,9 +3118,13 @@
     relItemsPool = global.LexSRS.expandRelationRows(combined, relMode);
 
     const stats = global.LexSRS.getRelStats(relMode, relItemsPool);
-    $("rel-prog-pill").textContent = `Tiến độ: ${stats.learned}/${stats.total} câu (${stats.percent}%)`;
-    $("rel-today-pill").textContent = `🎯 Hôm nay: ${stats.today_learned}/${stats.daily_limit}`;
-    $("btn-rel-limit").textContent = `⚙️ ${stats.daily_limit} câu/ngày`;
+    const rProgPill = $("rel-prog-pill");
+    rProgPill.textContent = `${stats.learned}/${stats.total} (${stats.percent}%)`;
+    rProgPill.title = `Tiến độ đã học: ${stats.learned}/${stats.total} câu (${stats.percent}%)`;
+    const rTodayPill = $("rel-today-pill");
+    rTodayPill.innerHTML = `${ico("target")}<span>${stats.today_learned}/${stats.daily_limit}</span>`;
+    rTodayPill.title = `Hôm nay đã học: ${stats.today_learned}/${stats.daily_limit} câu`;
+    $("btn-rel-limit").innerHTML = `${ico("settings")}<span>${stats.daily_limit} câu/ngày</span>`;
     $("btn-rel-review").disabled = stats.learned === 0;
     $("btn-rel-extra").disabled = relItemsPool.length === 0;
 
@@ -2978,7 +3134,7 @@
     if (savedSess && Array.isArray(savedSess.queue) && savedSess.queue.length > 0) {
       resumeBanner.classList.remove("hidden");
       $("rel-resume-text").textContent =
-        `⏯️ Có phiên đang học dở (${savedSess.title || ""}) — Còn ${savedSess.queue.length}/${savedSess.totalSession} câu (✅ ${savedSess.correct || 0} · ❌ ${savedSess.wrong || 0})`;
+        `Có phiên đang học dở (${savedSess.title || ""}) — Còn ${savedSess.queue.length}/${savedSess.totalSession} câu (✔ ${savedSess.correct || 0} · ✘ ${savedSess.wrong || 0})`;
     } else {
       resumeBanner.classList.add("hidden");
     }
@@ -2991,18 +3147,18 @@
       $("btn-rel-start").disabled = true;
       $("btn-rel-cram").disabled = true;
     } else {
-      const prefix = selectedNames.length === 1 ? `📄 ${selectedNames[0]}` : `📚 Đang gộp ${selectedNames.length} file`;
-      $("rel-file-label").textContent = `${prefix} (${combined.length} dòng ➔ ${relItemsPool.length} câu hỏi)`;
+      const prefix = selectedNames.length === 1 ? selectedNames[0] : `Đang gộp ${selectedNames.length} file`;
+      $("rel-file-label").textContent = `${prefix} (${combined.length} dòng → ${relItemsPool.length} câu hỏi)`;
       const dailyInfo = global.LexSRS.getRelSessionItems(relMode, relItemsPool, "daily", false);
       if (dailyInfo.status === "QUOTA_REACHED") {
-        $("rel-daily-info").textContent = `🎉 Đã đạt chỉ tiêu hôm nay (${stats.today_learned}/${stats.daily_limit} câu). Nhấn "➕ Học tiếp" để học thêm!`;
-        $("btn-rel-start").textContent = `➕ Học tiếp ${stats.daily_limit} câu mới`;
+        $("rel-daily-info").textContent = `Đã đạt chỉ tiêu hôm nay (${stats.today_learned}/${stats.daily_limit} câu). Nhấn "Học tiếp" để học thêm!`;
+        $("btn-rel-start").innerHTML = `${ico("plus")}<span>Học tiếp ${stats.daily_limit} câu mới</span>`;
       } else if (dailyInfo.status === "ALL_COMPLETED") {
-        $("rel-daily-info").textContent = `🏆 Đã học hết toàn bộ ${stats.total} câu! Bạn có thể ôn SRS hoặc Luyện tất cả.`;
-        $("btn-rel-start").textContent = `🔁 Ôn lại câu đã học`;
+        $("rel-daily-info").textContent = `Đã học hết toàn bộ ${stats.total} câu! Bạn có thể ôn SRS hoặc Luyện tất cả.`;
+        $("btn-rel-start").innerHTML = `${ico("repeat")}<span>Ôn lại câu đã học</span>`;
       } else {
-        $("rel-daily-info").textContent = `📅 Chỉ tiêu còn lại hôm nay: ${dailyInfo.items.length} câu mới (còn tổng ${stats.remaining} câu chưa học).`;
-        $("btn-rel-start").textContent = `▶ Học ${dailyInfo.items.length} câu hôm nay`;
+        $("rel-daily-info").textContent = `Chỉ tiêu còn lại hôm nay: ${dailyInfo.items.length} câu mới (còn tổng ${stats.remaining} câu chưa học).`;
+        $("btn-rel-start").innerHTML = `${ico("play")}<span>Học ${dailyInfo.items.length} câu hôm nay</span>`;
       }
       $("btn-rel-start").disabled = false;
       $("btn-rel-cram").disabled = false;
@@ -3078,7 +3234,8 @@
 
     if (!checkList.length) {
       openModal({
-        title: "⚠️ Không tìm thấy file nguồn của phiên học dở",
+        title: "Không tìm thấy file nguồn của phiên học dở",
+      icon: "alert",
         bodyHtml: `
           <p style="color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
             Phiên đang học dở: <strong>${escapeHtml(saved.title || "Đồng / Trái nghĩa")}</strong><br><br>
@@ -3087,7 +3244,8 @@
           </p>`,
         actions: [
           {
-            label: "📂 Chọn lại đường dẫn / file",
+            label: "Chọn lại đường dẫn / file",
+          icon: "folder",
             cls: "btn-primary",
             onClick: () => pickEntriesWithFallback({
               multiple: true,
@@ -3103,7 +3261,8 @@
             })
           },
           {
-            label: "🗑️ Xóa phiên học dở",
+            label: "Xóa phiên học dở",
+          icon: "trash",
             cls: "btn-danger",
             onClick: () => {
               global.LexSRS.clearRelActiveSession(relMode);
@@ -3358,7 +3517,7 @@
           return;
         }
         if (res.status === "ALL_COMPLETED") {
-          showToast("🎉 Bạn đã học hết tất cả câu trong file!", "success");
+          showToast("Bạn đã học hết tất cả câu trong file!", "success");
           openRelReviewModal();
           return;
         }
@@ -3400,15 +3559,15 @@
     const done = Math.max(0, relTotalSession - relQueue.length - 1);
     $("rel-progress-fill").style.width = `${(done / relTotalSession) * 100}%`;
     $("rel-remain-label").textContent = `${done + 1} / ${relTotalSession}`;
-    $("rel-score-label").textContent = `✅ ${relCorrect} · ❌ ${relWrong}`;
+    $("rel-score-label").innerHTML = `${ico("check", "ico-green")}<span>${relCorrect}</span><span class="stat-sep">·</span>${ico("x", "ico-red")}<span>${relWrong}</span>`;
 
     const tag = $("rel-mode-tag");
     if (relMode === "synonym") {
       tag.className = "rel-tag syn";
-      tag.textContent = "🟢 Tìm từ ĐỒNG NGHĨA với:";
+      tag.innerHTML = `<span class="rel-dot"></span><span>Tìm từ ĐỒNG NGHĨA với:</span>`;
     } else {
       tag.className = "rel-tag ant";
-      tag.textContent = "🔴 Tìm từ TRÁI NGHĨA với:";
+      tag.innerHTML = `<span class="rel-dot"></span><span>Tìm từ TRÁI NGHĨA với:</span>`;
     }
 
     $("rel-q-word").textContent = relCurrent.qWord;
@@ -3446,6 +3605,7 @@
 
     const item = relCurrent.raw;
     global.LexSRS.recordStat(isCorrect);
+    renderStreakBadge();
     playSfx(isCorrect ? "correct" : "wrong");
 
     if (isCorrect) {
@@ -3498,11 +3658,11 @@
     }
 
     renderRelSrsBadges();
-    $("rel-score-label").textContent = `✅ ${relCorrect} · ❌ ${relWrong}`;
+    $("rel-score-label").innerHTML = `${ico("check", "ico-green")}<span>${relCorrect}</span><span class="stat-sep">·</span>${ico("x", "ico-red")}<span>${relWrong}</span>`;
     if (relMode === "synonym") {
-      $("rel-group-note").textContent = `💡 Nhóm đồng nghĩa: ${relCurrent.groupWords.join(", ")}`;
+      $("rel-group-note").textContent = `Nhóm đồng nghĩa: ${relCurrent.groupWords.join(", ")}`;
     } else {
-      $("rel-group-note").textContent = `💡 Trái nghĩa của "${relCurrent.raw.base}": ${relCurrent.raw.groupWords.slice(1).join(", ")}`;
+      $("rel-group-note").textContent = `Trái nghĩa của "${relCurrent.raw.base}": ${relCurrent.raw.groupWords.slice(1).join(", ")}`;
     }
 
     const delay = getAutoNextDelay(isCorrect);
@@ -3532,6 +3692,7 @@
         title: relSourceType === "mistake" ? `Ôn câu sai · ${modeTitle}` :
                relSourceType === "review" ? `Ôn SRS ${STAGE_LABELS[relStage] || ""} · ${modeTitle}` :
                `Luyện ${modeTitle}`,
+        isSrsOrMistake: relSourceType === "review" || relSourceType === "mistake",
         learned_new: relSourceType === "daily" ? relPassedCount : 0,
         correct: relCorrect,
         wrong: relWrong,
@@ -3548,8 +3709,8 @@
 
     const stats = global.LexSRS.getRelStats(relMode, relItemsPool);
     $("rel-comp-summary").textContent =
-      `📅 Hôm nay: ${stats.today_learned}/${stats.daily_limit} câu mới • 📚 Tiến độ: ${stats.learned}/${stats.total} câu (${stats.percent}%).\n` +
-      `⏰ Các câu học đúng đã được đưa vào chu trình SRS riêng của ${modeTitle}.`;
+      `Hôm nay: ${stats.today_learned}/${stats.daily_limit} câu mới · Tiến độ: ${stats.learned}/${stats.total} câu (${stats.percent}%).\n` +
+      `Các câu học đúng đã được đưa vào chu trình SRS riêng của ${modeTitle}.`;
 
     const actBox = $("rel-comp-actions");
     actBox.innerHTML = "";
@@ -3557,14 +3718,14 @@
     if (relItemsPool.length) {
       const btnExtra = document.createElement("button");
       btnExtra.className = "btn btn-primary btn-lg";
-      btnExtra.textContent = `➕ Học tiếp ${stats.daily_limit} câu mới tiếp theo`;
+      btnExtra.innerHTML = `${ico("plus")}<span>Học tiếp ${stats.daily_limit} câu mới tiếp theo</span>`;
       btnExtra.onclick = () => startRelationSession({ sourceType: "daily", studyMode: "daily", extraBatch: true });
       actBox.appendChild(btnExtra);
 
       if (stats.today_learned > 0) {
         const btnToday = document.createElement("button");
         btnToday.className = "btn btn-outline";
-        btnToday.textContent = `🔁 Ôn lại ${stats.today_learned} câu đã học hôm nay`;
+        btnToday.innerHTML = `${ico("repeat")}<span>Ôn lại ${stats.today_learned} câu đã học hôm nay</span>`;
         btnToday.onclick = () => startRelationSession({ sourceType: "daily", studyMode: "today" });
         actBox.appendChild(btnToday);
       }
@@ -3572,13 +3733,13 @@
 
     const btnSave = document.createElement("button");
     btnSave.className = "btn btn-success";
-    btnSave.textContent = "💾 Lưu file Log ngay (.json)";
+    btnSave.innerHTML = `${ico("save")}<span>Lưu file Log ngay (.json)</span>`;
     btnSave.onclick = handleSaveLogClick;
     actBox.appendChild(btnSave);
 
     const btnBack = document.createElement("button");
     btnBack.className = "btn btn-outline";
-    btnBack.textContent = "↩️ Quay lại bảng điều khiển";
+    btnBack.innerHTML = `${ico("undo")}<span>Quay lại bảng điều khiển</span>`;
     btnBack.onclick = () => {
       $("rel-completion-area").classList.add("hidden");
       $("rel-setup-area").classList.remove("hidden");
@@ -3593,7 +3754,8 @@
   function showRelQuotaModal() {
     const stats = global.LexSRS.getRelStats(relMode, relItemsPool);
     openModal({
-      title: "🎉 Đã đạt mục tiêu hôm nay!",
+      title: "Đã đạt mục tiêu hôm nay!",
+      icon: "award",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
         Chế độ: <strong>${relMode === "synonym" ? "Đồng nghĩa" : "Trái nghĩa"}</strong><br>
         Hôm nay bạn đã hoàn thành <strong>${stats.today_learned}/${stats.daily_limit}</strong> câu mới.<br>
@@ -3601,19 +3763,22 @@
       </p>`,
       actions: [
         {
-          label: `➕ Học tiếp ${stats.daily_limit} câu mới tiếp theo`,
+          label: `Học tiếp ${stats.daily_limit} câu mới tiếp theo`,
+          icon: "plus",
           cls: "btn-primary",
           onClick: () => startRelationSession({ sourceType: "daily", studyMode: "daily", extraBatch: true })
         },
         ...(stats.today_learned > 0
           ? [{
-              label: `🔁 Ôn lại ${stats.today_learned} câu hôm nay`,
+              label: `Ôn lại ${stats.today_learned} câu hôm nay`,
+          icon: "repeat",
               cls: "btn-outline",
               onClick: () => startRelationSession({ sourceType: "daily", studyMode: "today" })
             }]
           : []),
         {
-          label: `📚 Ôn toàn bộ ${stats.learned} câu đã học`,
+          label: `Ôn toàn bộ ${stats.learned} câu đã học`,
+          icon: "library",
           cls: "btn-success",
           onClick: () => startRelationSession({ sourceType: "daily", studyMode: "learned" })
         },
@@ -3626,23 +3791,27 @@
     const stats = global.LexSRS.getRelStats(relMode, relItemsPool);
     const todayInfo = global.LexSRS.getRelSessionItems(relMode, relItemsPool, "today");
     openModal({
-      title: "🔁 Ôn tập Đồng / Trái nghĩa đã học",
+      title: "Ôn tập Đồng / Trái nghĩa đã học",
+      icon: "repeat",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Chọn phạm vi câu muốn ôn lại:</p>`,
       actions: [
         ...(todayInfo.items.length > 0
           ? [{
-              label: `📅 Ôn ${todayInfo.items.length} câu học gần nhất`,
+              label: `Ôn ${todayInfo.items.length} câu học gần nhất`,
+          icon: "calendar",
               cls: "btn-primary",
               onClick: () => startRelationSession({ sourceType: "daily", studyMode: "today" })
             }]
           : []),
         {
-          label: `📚 Ôn toàn bộ ${stats.learned} câu đã học`,
+          label: `Ôn toàn bộ ${stats.learned} câu đã học`,
+          icon: "library",
           cls: "btn-success",
           onClick: () => startRelationSession({ sourceType: "daily", studyMode: "learned" })
         },
         {
-          label: "⚡ Luyện tất cả câu trong file",
+          label: "Luyện tất cả câu trong file",
+          icon: "zap",
           cls: "btn-amber",
           onClick: () => startRelationSession({ sourceType: "daily", studyMode: "all" })
         },
@@ -3655,7 +3824,8 @@
     const stats = global.LexSRS.getRelStats(relMode, relItemsPool);
     const presets = [5, 10, 15, 20, 30, 50];
     openModal({
-      title: "⚙️ Đặt số câu mới mỗi ngày (Đồng / Trái nghĩa)",
+      title: "Đặt số câu mới mỗi ngày (Đồng / Trái nghĩa)",
+      icon: "settings",
       bodyHtml: `
         <p style="color:var(--text-muted);font-size:0.86rem;">Hiện tại: <strong>${stats.daily_limit} câu/ngày</strong></p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;" id="rel-limit-presets">
@@ -3698,7 +3868,8 @@
     }
     const remain = summary.due_time ? `còn ${formatCountdown(summary.due_time)}` : "chưa đến hạn";
     openModal({
-      title: "⏰ Ôn tập sớm",
+      title: "Ôn tập sớm",
+        icon: "clock",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
         Các câu trong mốc <strong>${STAGE_LABELS[stage]}</strong> (${remain} mới đến hạn).<br><br>
         Bạn có muốn ôn sớm toàn bộ <strong>${summary.count} câu</strong> này không?
@@ -3803,9 +3974,9 @@
 
   function renderRelEditor() {
     const isSyn = relMode === "synonym";
-    $("re-editor-title").textContent = isSyn
-      ? "✏️ Tạo file & Thêm nhóm Đồng nghĩa"
-      : "✏️ Tạo file & Thêm từ Trái nghĩa";
+    $("re-editor-title").innerHTML = isSyn
+      ? `${ico("edit")}<span>Tạo file &amp; Thêm nhóm Đồng nghĩa</span>`
+      : `${ico("edit")}<span>Tạo file &amp; Thêm từ Trái nghĩa</span>`;
     $("re-syn-form").classList.toggle("hidden", !isSyn);
     $("re-ant-form").classList.toggle("hidden", isSyn);
 
@@ -3949,7 +4120,100 @@
   let grammarIrrMode = "all"; // all | common
   let grammarSession = null;
 
+  let vocabPromptMode = "convert";
+  let relPromptMode = "convert";
+
   const AI_PROMPTS = {
+    vocab_convert: `Hãy chuyển toàn bộ từ vựng trong file Word / PDF / văn bản tôi gửi sang đúng định dạng CSV để nhập vào LexFlow Web.
+
+QUY TẮC BẮT BUỘC:
+1. Dòng đầu tiên (header) ghi chính xác:
+Word,Type,Meaning,Example,Translate Example
+2. Type ghi ngắn gọn từ loại (n, v, adj, adv, phr...).
+3. Nếu ô nào có dấu phẩy (,), PHẢI bọc toàn bộ ô đó trong dấu ngoặc kép "...". Nếu bên trong có dấu ", nhân đôi thành "".
+4. Không bỏ sót từ nào; nếu thiếu câu ví dụ thì tự bổ sung 1 câu ví dụ tự nhiên ngắn gọn kèm bản dịch tiếng Việt.
+5. CHỈ trả về kết quả trong đúng 1 khung code \`\`\`csv ... \`\`\`, không giải thích thêm.
+
+Ví dụ mẫu:
+\`\`\`csv
+Word,Type,Meaning,Example,Translate Example
+resilient,adj,"kiên cường, mau hồi phục","She is very resilient after setbacks.","Cô ấy rất kiên cường sau những thất bại."
+\`\`\``,
+
+    vocab_generate: `Hãy tạo [SỐ TỪ: ví dụ 25] từ vựng tiếng Anh về chủ đề: [CHỦ ĐỀ / TRÌNH ĐỘ: ví dụ IELTS Environment Band 6.5–7.5 / Giao tiếp công sở / B1-B2].
+
+QUY TẮC BẮT BUỘC:
+1. Dòng đầu tiên (header) ghi chính xác:
+Word,Type,Meaning,Example,Translate Example
+2. Type ghi ngắn gọn từ loại (n, v, adj, adv, phr...).
+3. Nghĩa tiếng Việt sát ngữ cảnh, tự nhiên; Example là câu thực tế kèm dịch tiếng Việt.
+4. Ô nào có dấu phẩy (,), PHẢI bọc toàn bộ trong dấu ngoặc kép "...".
+5. CHỈ trả về đúng 1 khung code \`\`\`csv ... \`\`\`, không thêm bình luận ngoài khung.
+
+Ví dụ mẫu:
+\`\`\`csv
+Word,Type,Meaning,Example,Translate Example
+mitigate,v,"giảm nhẹ, làm dịu bớt","Trees help mitigate urban heat.","Cây xanh giúp giảm nhẹ tình trạng nóng lên ở đô thị."
+\`\`\``,
+
+    rel_syn_convert: `Hãy chuyển toàn bộ danh sách TỪ ĐỒNG NGHĨA trong file Word / PDF / văn bản tôi gửi sang định dạng CSV để nhập vào tab "Đồng/Trái" của LexFlow Web.
+
+QUY TẮC BẮT BUỘC:
+1. Mỗi dòng là 1 nhóm từ ĐỒNG NGHĨA với nhau (3–5 từ cùng nghĩa, cùng từ loại), ngăn cách bằng dấu phẩy (,).
+2. Không cần gõ nghĩa tiếng Việt hay giải thích. Chỉ ghi từ tiếng Anh.
+3. Không lặp cùng 1 từ trên 2 dòng khác nhau (tránh gây nhầm đáp án khi trắc nghiệm).
+4. CHỈ trả về kết quả trong đúng 1 khung code \`\`\`csv ... \`\`\`.
+
+Ví dụ mẫu:
+\`\`\`csv
+happy,joyful,cheerful,glad
+important,crucial,essential,vital
+big,large,huge,enormous
+\`\`\``,
+
+    rel_syn_generate: `Hãy tạo [SỐ NHÓM: ví dụ 20] nhóm TỪ ĐỒNG NGHĨA tiếng Anh trình độ [TRÌNH ĐỘ: ví dụ B1 / B2 / IELTS 6.5–7.5] chủ đề [CHỦ ĐỀ: ví dụ học thuật / đời sống / đa dạng].
+
+QUY TẮC BẮT BUỘC:
+1. Mỗi dòng gồm 3–5 từ tiếng Anh đồng nghĩa trực tiếp với nhau (cùng từ loại), ngăn cách bằng dấu phẩy (,).
+2. Không ghi nghĩa tiếng Việt hay số thứ tự dòng.
+3. Đảm bảo các dòng khác nhau có nghĩa tách biệt rõ ràng để làm đáp án nhiễu chuẩn.
+4. CHỈ trả về đúng 1 khung code \`\`\`csv ... \`\`\`.
+
+Ví dụ mẫu:
+\`\`\`csv
+increase,rise,grow,surge
+decrease,decline,drop,fall
+\`\`\``,
+
+    rel_ant_convert: `Hãy chuyển toàn bộ danh sách TỪ TRÁI NGHĨA trong file Word / PDF / văn bản tôi gửi sang định dạng CSV để nhập vào tab "Đồng/Trái" (chế độ Trái nghĩa) của LexFlow Web.
+
+QUY TẮC BẮT BUỘC:
+1. Cột 1 là TỪ GỐC, các cột sau (Cột 2, 3, 4...) là các từ TRÁI NGHĨA với cột 1, ngăn cách bằng dấu phẩy (,).
+2. Chỉ ghi từ tiếng Anh, không ghi số thứ tự hay nghĩa tiếng Việt.
+3. Mỗi dòng ít nhất 2 từ (nên có 2–4 từ trái nghĩa để luyện sâu).
+4. CHỈ trả về kết quả trong đúng 1 khung code \`\`\`csv ... \`\`\`.
+
+Ví dụ mẫu:
+\`\`\`csv
+hot,cold,freezing,chilly
+fast,slow,sluggish
+expand,shrink,contract,reduce
+\`\`\``,
+
+    rel_ant_generate: `Hãy tạo [SỐ NHÓM: ví dụ 20] nhóm TỪ TRÁI NGHĨA tiếng Anh trình độ [TRÌNH ĐỘ: ví dụ B1 / B2 / IELTS 6.5–7.5] chủ đề [CHỦ ĐỀ: ví dụ tính từ thông dụng / động từ học thuật].
+
+QUY TẮC BẮT BUỘC:
+1. Cột 1 là TỪ GỐC, các cột tiếp theo là 2–4 từ TRÁI NGHĨA trực tiếp (cùng từ loại), ngăn cách bằng dấu phẩy (,).
+2. Không ghi số thứ tự hay nghĩa tiếng Việt.
+3. Các từ ở Cột 1 nên khác nghĩa rõ ràng để làm đáp án nhiễu hợp lý.
+4. CHỈ trả về đúng 1 khung code \`\`\`csv ... \`\`\`.
+
+Ví dụ mẫu:
+\`\`\`csv
+optimistic,pessimistic,cynical,hopeless
+temporary,permanent,lasting,eternal
+\`\`\``,
+
     quiz_convert: `Hãy chuyển toàn bộ câu hỏi trắc nghiệm từ file Word / PDF / văn bản tôi gửi sang đúng định dạng CSV để nhập vào LexFlow Web.
 
 QUY TẮC BẮT BUỘC:
@@ -4024,6 +4288,251 @@ QUY TẮC BẮT BUỘC:
     return s;
   }
 
+  function renderVocabPromptBox(mode = vocabPromptMode) {
+    vocabPromptMode = mode === "generate" ? "generate" : "convert";
+    const pre = $("vocab-prompt-text");
+    if (!pre) return;
+    document.querySelectorAll("#vocab-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.vprompt === vocabPromptMode);
+    });
+    pre.textContent = vocabPromptMode === "generate" ? AI_PROMPTS.vocab_generate : AI_PROMPTS.vocab_convert;
+  }
+
+  function renderRelPromptBox(mode = relPromptMode) {
+    relPromptMode = mode === "generate" ? "generate" : "convert";
+    const isSyn = relMode === "synonym";
+    const summaryEl = $("rel-ai-summary");
+    if (summaryEl) {
+      summaryEl.innerHTML = isSyn
+        ? `${ico("sparkles")}<span>Tạo / Chuyển đề Đồng nghĩa từ Word, PDF bằng AI (ChatGPT, Gemini)</span>`
+        : `${ico("sparkles")}<span>Tạo / Chuyển đề Trái nghĩa từ Word, PDF bằng AI (ChatGPT, Gemini)</span>`;
+    }
+    const pre = $("rel-prompt-text");
+    if (!pre) return;
+    document.querySelectorAll("#rel-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.rprompt === relPromptMode);
+    });
+    const key = isSyn
+      ? (relPromptMode === "generate" ? "rel_syn_generate" : "rel_syn_convert")
+      : (relPromptMode === "generate" ? "rel_ant_generate" : "rel_ant_convert");
+    pre.textContent = AI_PROMPTS[key];
+  }
+
+  function openVocabPasteAiModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const state = global.LexStorage.getState();
+    const activeId = state.active_deck_id;
+    const activeDeck = activeId && state.decks ? state.decks[activeId] : null;
+    openModal({
+      title: "Tạo / Chuyển bộ từ vựng bằng AI",
+      icon: "sparkles",
+      wide: true,
+      bodyHtml: `
+        <details class="ai-prompt-box" style="margin-bottom:10px;">
+          <summary>Xem &amp; sao chép Prompt mẫu cho ChatGPT / Gemini</summary>
+          <div class="ai-prompt-body">
+            <div id="ai-vocab-modal-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
+              <button type="button" class="grammar-chip-btn active" data-mvprompt="convert">${ico("file")}<span>Chuyển Word / PDF → CSV</span></button>
+              <button type="button" class="grammar-chip-btn" data-mvprompt="generate">${ico("sparkles")}<span>Tạo bộ từ mới</span></button>
+            </div>
+            <pre id="ai-vocab-modal-pre" class="ai-prompt-pre" style="max-height:150px;"></pre>
+            <button id="ai-vocab-modal-copy" type="button" class="btn btn-primary btn-sm">${ico("copy")}<span>Sao chép Prompt</span></button>
+          </div>
+        </details>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px;">
+          <div class="field-group">
+            <label for="ai-vocab-target">Lưu vào đâu?</label>
+            <select id="ai-vocab-target" class="select-input">
+              <option value="new">Tạo bộ từ mới</option>
+              ${activeDeck ? `<option value="append">Thêm vào "${escapeHtml(activeDeck.name)}"</option>` : ""}
+            </select>
+          </div>
+          <div class="field-group" id="ai-vocab-name-wrap">
+            <label for="ai-vocab-deck-name">Tên bộ từ mới</label>
+            <input id="ai-vocab-deck-name" type="text" class="text-input" value="tu_vung_ai_${today}.csv" />
+          </div>
+        </div>
+        <textarea id="ai-vocab-csv-input" class="ai-paste-textarea" placeholder="Word,Type,Meaning,Example,Translate Example&#10;resilient,adj,&quot;kiên cường, mau hồi phục&quot;,&quot;She is very resilient.&quot;,&quot;Cô ấy rất kiên cường.&quot;"></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            ${ico("folder")}<span>Hoặc chọn file .csv / .txt</span>
+            <input id="ai-vocab-file-opt" type="file" accept=".csv,.txt,.tsv" class="hidden" />
+          </label>
+          <span style="font-size:0.78rem;color:var(--text-muted);">Hỗ trợ dán cả dấu \`\`\`csv ... \`\`\`</span>
+        </div>`,
+      actions: [
+        {
+          label: "Nhập bộ từ vựng",
+          icon: "download",
+          cls: "btn-primary",
+          close: false,
+          onClick: () => {
+            const raw = $("ai-vocab-csv-input") ? $("ai-vocab-csv-input").value : "";
+            const cleaned = stripCodeFences(raw);
+            const rows = global.LexParsers.parseDelimitedText(cleaned);
+            const words = global.LexParsers.rowsToVocabObjects(rows);
+            if (!words.length) {
+              showToast("Không đọc được từ vựng hợp lệ! Kiểm tra header Word,Type,Meaning,Example,Translate Example.", "warning");
+              return;
+            }
+            const target = $("ai-vocab-target") ? $("ai-vocab-target").value : "new";
+            const st = global.LexStorage.getState();
+            if (!st.decks) st.decks = {};
+
+            if (target === "append" && activeDeck) {
+              const existing = new Set((activeDeck.words || []).map((w) => String(w.en || "").trim().toLowerCase()));
+              let added = 0;
+              words.forEach((w) => {
+                const k = String(w.en || "").trim().toLowerCase();
+                if (k && !existing.has(k)) {
+                  activeDeck.words.push(w);
+                  existing.add(k);
+                  added++;
+                }
+              });
+              global.LexStorage.saveState(true);
+              renderDeckBar();
+              renderVocabEditorTab();
+              closeModal();
+              showToast(`Đã thêm ${added} từ mới vào "${activeDeck.name}"!`, "success");
+              return;
+            }
+
+            let deckName = ($("ai-vocab-deck-name") && $("ai-vocab-deck-name").value.trim()) || `tu_vung_ai_${today}.csv`;
+            if (!/\.(csv|txt|tsv)$/i.test(deckName)) deckName += ".csv";
+            st.decks[deckName] = {
+              id: deckName,
+              name: deckName,
+              sourceName: deckName,
+              sourceLastModified: Date.now(),
+              words
+            };
+            st.active_deck_id = deckName;
+            global.LexStorage.saveState(true);
+            renderDeckBar();
+            renderVocabEditorTab();
+            startTrainer({ sourceType: "deck", deckId: deckName, studyMode: "daily" });
+            closeModal();
+            showToast(`Đã tạo bộ "${deckName}" với ${words.length} từ vựng!`, "success");
+          }
+        },
+        { label: "Hủy", cls: "btn-outline" }
+      ]
+    });
+    setTimeout(() => {
+      const mPre = $("ai-vocab-modal-pre");
+      const setMPrompt = (m) => {
+        document.querySelectorAll("#ai-vocab-modal-tabs .grammar-chip-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mvprompt === m);
+        });
+        if (mPre) mPre.textContent = m === "generate" ? AI_PROMPTS.vocab_generate : AI_PROMPTS.vocab_convert;
+      };
+      setMPrompt(vocabPromptMode);
+      document.querySelectorAll("#ai-vocab-modal-tabs .grammar-chip-btn").forEach((b) => {
+        b.onclick = () => setMPrompt(b.dataset.mvprompt);
+      });
+      if ($("ai-vocab-modal-copy")) {
+        $("ai-vocab-modal-copy").onclick = () => copyTextToClipboard(mPre?.textContent || "", "Prompt Từ vựng");
+      }
+      const sel = $("ai-vocab-target");
+      if (sel && $("ai-vocab-name-wrap")) {
+        sel.onchange = () => {
+          $("ai-vocab-name-wrap").style.opacity = sel.value === "append" ? "0.45" : "1";
+          if ($("ai-vocab-deck-name")) $("ai-vocab-deck-name").disabled = sel.value === "append";
+        };
+      }
+      const f = $("ai-vocab-file-opt");
+      if (f) {
+        f.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if ($("ai-vocab-csv-input")) $("ai-vocab-csv-input").value = await file.text();
+          if ($("ai-vocab-deck-name")) $("ai-vocab-deck-name").value = file.name;
+        };
+      }
+      $("ai-vocab-csv-input")?.focus();
+    }, 10);
+  }
+
+  function openRelPasteAiModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const isSyn = relMode === "synonym";
+    const defaultName = isSyn ? `dong_nghia_ai_${today}.csv` : `trai_nghia_ai_${today}.csv`;
+    const placeholder = isSyn
+      ? "happy,joyful,cheerful,glad\nimportant,crucial,essential,vital"
+      : "hot,cold,freezing,chilly\nfast,slow,sluggish";
+    openModal({
+      title: isSyn ? "Dán danh sách Đồng nghĩa CSV từ AI" : "Dán danh sách Trái nghĩa CSV từ AI",
+      icon: "download",
+      wide: true,
+      bodyHtml: `
+        <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;">
+          ${isSyn
+            ? "Mỗi dòng gồm 3–5 từ <strong>đồng nghĩa</strong> ngăn cách bằng dấu phẩy (<code>,</code>):"
+            : "Cột 1 là <strong>từ gốc</strong>, các cột sau là các từ <strong>trái nghĩa</strong> ngăn cách bằng dấu phẩy (<code>,</code>):"}
+        </p>
+        <div class="field-group" style="margin-bottom:10px;">
+          <label for="ai-rel-deck-name">Tên file</label>
+          <input id="ai-rel-deck-name" type="text" class="text-input" value="${defaultName}" />
+        </div>
+        <textarea id="ai-rel-csv-input" class="ai-paste-textarea" placeholder="${placeholder}"></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            ${ico("folder")}<span>Hoặc chọn file .csv / .txt</span>
+            <input id="ai-rel-file-opt" type="file" accept=".csv,.txt,.tsv" class="hidden" />
+          </label>
+          <span style="font-size:0.78rem;color:var(--text-muted);">Hỗ trợ dán cả dấu \`\`\`csv ... \`\`\`</span>
+        </div>`,
+      actions: [
+        {
+          label: isSyn ? "Nhập file Đồng nghĩa" : "Nhập file Trái nghĩa",
+          icon: "download",
+          cls: "btn-primary",
+          close: false,
+          onClick: () => {
+            const raw = $("ai-rel-csv-input") ? $("ai-rel-csv-input").value : "";
+            const cleaned = stripCodeFences(raw);
+            const rows = global.LexParsers.parseDelimitedText(cleaned);
+            const items = global.LexParsers.rowsToRelationObjects(rows, relMode);
+            if (!items.length) {
+              showToast("Không đọc được dòng hợp lệ! Mỗi dòng cần ít nhất 2 từ cách nhau bằng dấu phẩy.", "warning");
+              return;
+            }
+            let deckName = ($("ai-rel-deck-name") && $("ai-rel-deck-name").value.trim()) || defaultName;
+            if (!/\.(csv|txt|tsv)$/i.test(deckName)) deckName += ".csv";
+            const state = global.LexStorage.getState();
+            const key = getRelDeckStoreKey();
+            if (!state[key]) state[key] = {};
+            state[key][deckName] = {
+              name: deckName,
+              items,
+              selected: true,
+              sourceName: deckName,
+              sourceLastModified: Date.now()
+            };
+            global.LexStorage.saveState(true);
+            renderRelationsSetup();
+            closeModal();
+            showToast(`Đã nạp ${items.length} nhóm ${isSyn ? "đồng nghĩa" : "trái nghĩa"} vào "${deckName}"!`, "success");
+          }
+        },
+        { label: "Hủy", cls: "btn-outline" }
+      ]
+    });
+    setTimeout(() => {
+      const f = $("ai-rel-file-opt");
+      if (f) {
+        f.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if ($("ai-rel-csv-input")) $("ai-rel-csv-input").value = await file.text();
+          if ($("ai-rel-deck-name")) $("ai-rel-deck-name").value = file.name;
+        };
+      }
+      $("ai-rel-csv-input")?.focus();
+    }, 10);
+  }
+
   function renderQuizPromptBox(mode = "convert") {
     const pre = $("quiz-prompt-text");
     if (!pre) return;
@@ -4045,7 +4554,8 @@ QUY TẮC BẮT BUỘC:
   function openQuizPasteAiModal() {
     const today = new Date().toISOString().slice(0, 10);
     openModal({
-      title: "📥 Dán đề trắc nghiệm CSV từ AI",
+      title: "Dán đề trắc nghiệm CSV từ AI",
+      icon: "download",
       bodyHtml: `
         <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;">
           Sao chép nguyên khung kết quả CSV từ ChatGPT / Gemini (dạng <code>Question,Answer,A,B,C,D</code>) rồi dán vào bên dưới:
@@ -4057,14 +4567,15 @@ QUY TẮC BẮT BUỘC:
         <textarea id="ai-quiz-csv-input" class="ai-paste-textarea" placeholder="Question,Answer,A,B,C,D&#10;&quot;She ___ to school every day.&quot;,B,go,goes,going,went"></textarea>
         <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            📂 Hoặc chọn file .csv / .txt
+            ${ico("folder")}<span>Hoặc chọn file .csv / .txt</span>
             <input id="ai-quiz-file-opt" type="file" accept=".csv,.txt,.tsv" class="hidden" />
           </label>
           <span style="font-size:0.78rem;color:var(--text-muted);">Hỗ trợ dán cả dấu \`\`\`csv ... \`\`\`</span>
         </div>`,
       actions: [
         {
-          label: "📥 Nhập đề trắc nghiệm",
+          label: "Nhập đề trắc nghiệm",
+          icon: "download",
           cls: "btn-primary",
           close: false,
           onClick: () => {
@@ -4193,7 +4704,8 @@ QUY TẮC BẮT BUỘC:
 
   function openGrammarImportAiModal() {
     openModal({
-      title: "📥 Nạp bài tập 12 thì từ AI (JSON hoặc CSV)",
+      title: "Nạp bài tập 12 thì từ AI (JSON hoặc CSV)",
+      icon: "download",
       bodyHtml: `
         <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;">
           Dán kết quả mảng <strong>JSON</strong> (đủ 4 dạng <code>identify / mcq / fill / error</code>) hoặc <strong>CSV</strong> (<code>Question,Answer,A,B,C,D</code>) từ ChatGPT / Gemini:
@@ -4201,14 +4713,15 @@ QUY TẮC BẮT BUỘC:
         <textarea id="ai-grammar-input" class="ai-paste-textarea" placeholder='[{"tenseId":"past_simple","type":"fill","prompt":"She ___ (go) home yesterday.","answers":["went"],"fullSentence":"She went home yesterday.","explain":"Dấu hiệu yesterday → V2."}]'></textarea>
         <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            📂 Hoặc chọn file .json / .csv
+            ${ico("folder")}<span>Hoặc chọn file .json / .csv</span>
             <input id="ai-grammar-file-opt" type="file" accept=".json,.csv,.txt,.tsv" class="hidden" />
           </label>
           <span style="font-size:0.78rem;color:var(--text-muted);">Lưu cùng file Log Sao lưu (.json)</span>
         </div>`,
       actions: [
         {
-          label: "📥 Thêm vào ngân hàng bài tập",
+          label: "Thêm vào ngân hàng bài tập",
+          icon: "download",
           cls: "btn-primary",
           close: false,
           onClick: () => {
@@ -4271,8 +4784,9 @@ QUY TẮC BẮT BUỘC:
 
   function switchGrammarSubView(view) {
     grammarSubView = view;
+    const activeNavKey = view === "detail" ? "overview" : view;
     document.querySelectorAll("#grammar-subnav .grammar-sub-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.gview === view);
+      b.classList.toggle("active", b.dataset.gview === activeNavKey);
     });
     ["overview", "detail", "practice", "irregular"].forEach((v) => {
       const el = $(`grammar-view-${v}`);
@@ -4284,6 +4798,7 @@ QUY TẮC BẮT BUỘC:
     } else if (view === "detail") {
       renderGrammarDetailControls();
       renderTenseDetail(grammarSelectedTenseId);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (view === "practice") {
       if (!grammarSession) {
         $("grammar-setup-area")?.classList.remove("hidden");
@@ -4323,7 +4838,7 @@ QUY TẮC BẮT BUỘC:
         const totalAns = st.correct + st.wrong;
         const acc = totalAns ? Math.round((st.correct * 100) / totalAns) : null;
         const metaRight = isMastered
-          ? `<span class="grammar-badge-mastered">✅ Đã nắm</span>`
+          ? `<span class="grammar-badge-mastered">${ico("check")}<span>Đã nắm</span></span>`
           : acc !== null
             ? `<span>${acc}% đúng</span>`
             : `<span>Chưa ôn</span>`;
@@ -4436,7 +4951,7 @@ QUY TẮC BẮT BUỘC:
         break;
       case "past_simple":
         shape = `<circle cx="96" cy="34" r="7" fill="${accent}" />`
-          + `<text x="96" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Đã kết thúc (✗)</text>`;
+          + `<text x="96" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Đã kết thúc (×)</text>`;
         break;
       case "past_continuous":
         shape = `<line x1="56" y1="34" x2="136" y2="34" stroke="${accent}" stroke-width="5" stroke-linecap="round" />`
@@ -4491,39 +5006,46 @@ QUY TẮC BẮT BUỘC:
   function renderGrammarDetailControls() {
     if (!global.LexGrammarData) return;
     const { GROUPS, TENSES } = global.LexGrammarData;
-    const gp = getGrammarProgress();
-    const gWrap = $("grammar-group-filters");
-    const pWrap = $("grammar-tense-pills");
-    if (!gWrap || !pWrap) return;
+    const idx = Math.max(0, TENSES.findIndex((item) => item.id === grammarSelectedTenseId));
+    const t = TENSES[idx];
+    if (!t) return;
+    const grp = GROUPS.find((g) => g.id === t.group);
 
-    const filterItems = [{ id: "all", label: "Tất cả (12)" }, ...GROUPS.map((g) => ({ id: g.id, label: `${g.label} (4)` }))];
-    gWrap.innerHTML = filterItems.map((it) =>
-      `<button type="button" class="grammar-chip-btn${grammarGroupFilter === it.id ? " active" : ""}" data-gfilter="${it.id}">${escapeHtml(it.label)}</button>`
-    ).join("");
-    gWrap.querySelectorAll(".grammar-chip-btn").forEach((b) => {
-      b.onclick = () => {
-        grammarGroupFilter = b.dataset.gfilter;
-        const visible = TENSES.filter((t) => grammarGroupFilter === "all" || t.group === grammarGroupFilter);
-        if (!visible.some((t) => t.id === grammarSelectedTenseId) && visible.length) {
-          grammarSelectedTenseId = visible[0].id;
-        }
-        renderGrammarDetailControls();
-        renderTenseDetail(grammarSelectedTenseId);
-      };
-    });
+    const crumb = $("grammar-detail-crumb");
+    if (crumb) {
+      crumb.textContent = `${grp ? grp.label + " › " : ""}${t.order}. ${t.nameVi}`;
+    }
 
-    const filtered = TENSES.filter((t) => grammarGroupFilter === "all" || t.group === grammarGroupFilter);
-    pWrap.innerHTML = filtered.map((t) => {
-      const m = Boolean(gp.mastered[t.id]);
-      return `<button type="button" class="grammar-tense-pill${t.id === grammarSelectedTenseId ? " active" : ""}${m ? " is-mastered" : ""}" data-tense-id="${t.id}">${m ? "✅ " : ""}${t.order}. ${escapeHtml(t.nameVi)}</button>`;
-    }).join("");
-    pWrap.querySelectorAll(".grammar-tense-pill").forEach((b) => {
-      b.onclick = () => {
-        grammarSelectedTenseId = b.dataset.tenseId;
+    const backBtn = $("btn-grammar-back-matrix");
+    if (backBtn) {
+      backBtn.onclick = () => switchGrammarSubView("overview");
+    }
+
+    const prevBtn = $("btn-grammar-prev-tense");
+    if (prevBtn) {
+      const prev = idx > 0 ? TENSES[idx - 1] : null;
+      prevBtn.disabled = !prev;
+      prevBtn.title = prev ? `Chuyển về ${prev.order}. ${prev.nameVi}` : "";
+      prevBtn.onclick = () => {
+        if (!prev) return;
+        grammarSelectedTenseId = prev.id;
         renderGrammarDetailControls();
-        renderTenseDetail(grammarSelectedTenseId);
+        renderTenseDetail(prev.id);
       };
-    });
+    }
+
+    const nextBtn = $("btn-grammar-next-tense");
+    if (nextBtn) {
+      const next = idx < TENSES.length - 1 ? TENSES[idx + 1] : null;
+      nextBtn.disabled = !next;
+      nextBtn.title = next ? `Chuyển sang ${next.order}. ${next.nameVi}` : "";
+      nextBtn.onclick = () => {
+        if (!next) return;
+        grammarSelectedTenseId = next.id;
+        renderGrammarDetailControls();
+        renderTenseDetail(next.id);
+      };
+    }
   }
 
   function renderFormulaBlockHtml(f, label) {
@@ -4534,7 +5056,7 @@ QUY TẮC BẮT BUỘC:
           <span class="grammar-formula-code">${escapeHtml(formula)}</span>
           <div class="grammar-ex-line">
             <span>${escapeHtml(ex)}</span>
-            <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(ex)}">🔊</button>
+            <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(ex)}" aria-label="Nghe ví dụ">${ico("volume")}</button>
           </div>
           <div class="grammar-ex-vi">${escapeHtml(vi)}</div>
         </td>
@@ -4568,7 +5090,7 @@ QUY TẮC BẮT BUỘC:
         <div style="font-size:0.88rem;font-weight:600;margin-bottom:3px;">• ${escapeHtml(u.desc)}</div>
         <div class="grammar-ex-line">
           <span>${escapeHtml(u.ex)}</span>
-          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(u.ex)}">🔊</button>
+          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(u.ex)}" aria-label="Nghe ví dụ">${ico("volume")}</button>
         </div>
         <div class="grammar-ex-vi">${escapeHtml(u.vi)}</div>
       </div>`).join("");
@@ -4583,20 +5105,20 @@ QUY TẮC BẮT BUỘC:
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" id="btn-tense-master" class="btn ${isMastered ? "btn-success" : "btn-outline"} btn-sm">
-            ${isMastered ? "✅ Đã nắm vững" : "☐ Đánh dấu đã nắm"}
+            ${isMastered ? `${ico("check")}<span>Đã nắm vững</span>` : "☐ Đánh dấu đã nắm"}
           </button>
-          <button type="button" id="btn-tense-practice" class="btn btn-primary btn-sm">⚡ Luyện nhanh thì này</button>
+          <button type="button" id="btn-tense-practice" class="btn btn-primary btn-sm">${ico("zap")}<span>Luyện nhanh thì này</span></button>
         </div>
       </div>
       <div class="grammar-timeline-wrap">${buildTimelineSvg(t.id)}</div>
       <p style="font-size:0.94rem;line-height:1.55;margin-bottom:6px;">${escapeHtml(t.summary)}</p>
-      <div class="grammar-section-title">📐 Công thức (+ / - / ?)</div>
+      <div class="grammar-section-title">${ico("layers")}<span>Công thức (+ / - / ?)</span></div>
       ${formulasHtml}
-      <div class="grammar-section-title">💡 Cách dùng chính</div>
+      <div class="grammar-section-title">${ico("lightbulb")}<span>Cách dùng chính</span></div>
       <div class="grammar-usage-list">${usagesHtml}</div>
-      <div class="grammar-section-title">🔍 Dấu hiệu nhận biết</div>
+      <div class="grammar-section-title">${ico("search")}<span>Dấu hiệu nhận biết</span></div>
       <div class="grammar-signal-wrap">${signalsHtml}</div>
-      <div class="grammar-note-box"><strong>⚠️ Lưu ý dễ nhầm:</strong> ${escapeHtml(t.note)}</div>`;
+      <div class="grammar-note-box"><strong>${ico("alert", "ico-amber")}<span>Lưu ý dễ nhầm:</span></strong> ${escapeHtml(t.note)}</div>`;
 
     card.querySelectorAll(".grammar-mini-speak").forEach((b) => {
       b.onclick = () => speakEnglish(b.dataset.speak);
@@ -4648,27 +5170,27 @@ QUY TẮC BẮT BUỘC:
     const scopeSel = $("grammar-scope-select");
     if (scopeSel && !scopeSel.options.length) {
       const opts = [
-        `<option value="all">🌐 Tất cả 12 thì</option>`,
-        `<option value="custom">✨ Chỉ đề tự thêm từ AI (${customCount} câu)</option>`,
-        `<option value="group:present">🟢 Nhóm Hiện tại (4 thì)</option>`,
-        `<option value="group:past">🟠 Nhóm Quá khứ (4 thì)</option>`,
-        `<option value="group:future">🔵 Nhóm Tương lai (4 thì)</option>`,
-        `<option value="mistakes">⚠️ Chỉ câu làm sai</option>`,
+        `<option value="all">Tất cả 12 thì</option>`,
+        `<option value="custom">Chỉ đề tự thêm từ AI (${customCount} câu)</option>`,
+        `<option value="group:present">Nhóm Hiện tại (4 thì)</option>`,
+        `<option value="group:past">Nhóm Quá khứ (4 thì)</option>`,
+        `<option value="group:future">Nhóm Tương lai (4 thì)</option>`,
+        `<option value="mistakes">Chỉ câu làm sai</option>`,
         ...global.LexGrammarData.TENSES.map((t) => `<option value="${t.id}">${t.order}. ${escapeHtml(t.nameVi)} (${escapeHtml(t.nameEn)})</option>`)
       ];
       scopeSel.innerHTML = opts.join("");
     } else if (scopeSel) {
       const customOpt = scopeSel.querySelector('option[value="custom"]');
-      if (customOpt) customOpt.textContent = `✨ Chỉ đề tự thêm từ AI (${customCount} câu)`;
+      if (customOpt) customOpt.textContent = `Chỉ đề tự thêm từ AI (${customCount} câu)`;
     }
     const clearAiBtn = $("btn-grammar-clear-ai");
     if (clearAiBtn) {
       clearAiBtn.classList.toggle("hidden", customCount === 0);
-      clearAiBtn.textContent = `🗑️ Xóa đề AI (${customCount})`;
+      clearAiBtn.innerHTML = `${ico("trash")}<span>Xóa đề AI (${customCount})</span>`;
     }
     const mistakeBtn = $("btn-grammar-mistakes");
     if (mistakeBtn) {
-      mistakeBtn.textContent = `⚠️ Ôn câu sai (${gp.mistakes.length})`;
+      mistakeBtn.innerHTML = `${ico("alert")}<span>Ôn câu sai (${gp.mistakes.length})</span>`;
       mistakeBtn.disabled = gp.mistakes.length === 0;
     }
     const scope = (scopeSel && scopeSel.value) || "all";
@@ -4773,16 +5295,16 @@ QUY TẮC BẮT BUỘC:
 
     if (fb) {
       fb.textContent = isCorrect
-        ? "✅ Chính xác!"
-        : `❌ Chưa đúng${extraCorrectText ? ` — Đáp án: ${extraCorrectText}` : ""}`;
+        ? "✔ Chính xác!"
+        : `✘ Chưa đúng${extraCorrectText ? ` — Đáp án: ${extraCorrectText}` : ""}`;
       fb.style.color = isCorrect ? "var(--green-text)" : "var(--red-text)";
     }
     if (box) {
       const speakSentence = ex.fullSentence || (ex.type === "identify" ? ex.prompt : "");
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-          <strong>📘 ${escapeHtml(t.nameVi)} (${escapeHtml(t.nameEn)})</strong>
-          ${speakSentence ? `<button type="button" class="grammar-mini-speak" id="btn-gr-speak-full">🔊 Nghe câu chuẩn [R]</button>` : ""}
+          <strong class="inline-ico-label">${ico("book")}<span>${escapeHtml(t.nameVi)} (${escapeHtml(t.nameEn)})</span></strong>
+          ${speakSentence ? `<button type="button" class="grammar-mini-speak" id="btn-gr-speak-full">${ico("volume")}<span>Nghe câu chuẩn [R]</span></button>` : ""}
         </div>
         ${ex.correction ? `<div style="margin-bottom:4px;font-weight:700;color:var(--green-text);">Sửa: ${escapeHtml(ex.correction)}</div>` : ""}
         ${ex.fullSentence ? `<div style="margin-bottom:4px;font-style:italic;color:var(--text);">"${escapeHtml(ex.fullSentence)}"</div>` : ""}
@@ -4799,7 +5321,7 @@ QUY TẮC BẮT BUỘC:
       nextBtn.classList.remove("hidden");
     }
     if ($("grammar-score-label")) {
-      $("grammar-score-label").textContent = `✅ ${grammarSession.correct} · ❌ ${grammarSession.wrong}`;
+      $("grammar-score-label").innerHTML = `${ico("check", "ico-green")}<span>${grammarSession.correct}</span><span class="stat-sep">·</span>${ico("x", "ico-red")}<span>${grammarSession.wrong}</span>`;
     }
   }
 
@@ -4814,7 +5336,7 @@ QUY TẮC BẮT BUỘC:
 
     const total = grammarSession.queue.length;
     if ($("grammar-remain-label")) $("grammar-remain-label").textContent = `${grammarSession.idx + 1} / ${total}`;
-    if ($("grammar-score-label")) $("grammar-score-label").textContent = `✅ ${grammarSession.correct} · ❌ ${grammarSession.wrong}`;
+    if ($("grammar-score-label")) $("grammar-score-label").innerHTML = `${ico("check", "ico-green")}<span>${grammarSession.correct}</span><span class="stat-sep">·</span>${ico("x", "ico-red")}<span>${grammarSession.wrong}</span>`;
     if ($("grammar-progress-fill")) $("grammar-progress-fill").style.width = `${Math.round((grammarSession.idx / total) * 100)}%`;
     if ($("grammar-feedback-line")) $("grammar-feedback-line").textContent = "";
     if ($("grammar-explain-box")) $("grammar-explain-box").classList.add("hidden");
@@ -4942,7 +5464,7 @@ QUY TẮC BẮT BUỘC:
 
     const summaryLines = weakTenses.length
       ? `Thì cần ôn lại thêm: ${weakTenses.map((w) => `${w.name} (${w.wrong} lỗi)`).join(", ")}.`
-      : "Tuyệt vời! Bạn đã trả lời đúng toàn bộ câu hỏi trong phiên này 🎉";
+      : "Tuyệt vời! Bạn đã trả lời đúng toàn bộ câu hỏi trong phiên này.";
     if ($("gr-comp-summary")) $("gr-comp-summary").textContent = summaryLines;
 
     const actions = $("gr-comp-actions");
@@ -4950,7 +5472,7 @@ QUY TẮC BẮT BUỘC:
       actions.innerHTML = "";
       const btnAgain = document.createElement("button");
       btnAgain.className = "btn btn-primary";
-      btnAgain.textContent = "🔁 Luyện phiên mới";
+      btnAgain.innerHTML = `${ico("repeat")}<span>Luyện phiên mới</span>`;
       btnAgain.onclick = () => {
         const { scope, type, queue } = grammarSession;
         startGrammarPractice({ scope, type, count: Math.max(queue.length, 5) });
@@ -4960,14 +5482,14 @@ QUY TẮC BẮT BUỘC:
       if (getGrammarProgress().mistakes.length > 0) {
         const btnMist = document.createElement("button");
         btnMist.className = "btn btn-amber";
-        btnMist.textContent = `⚠️ Ôn câu sai (${getGrammarProgress().mistakes.length})`;
+        btnMist.innerHTML = `${ico("alert")}<span>Ôn câu sai (${getGrammarProgress().mistakes.length})</span>`;
         btnMist.onclick = () => startGrammarPractice({ scope: "mistakes", type: "mixed", count: 20 });
         actions.appendChild(btnMist);
       }
 
       const btnBack = document.createElement("button");
       btnBack.className = "btn btn-outline";
-      btnBack.textContent = "↩️ Về tùy chọn";
+      btnBack.innerHTML = `${ico("undo")}<span>Về tùy chọn</span>`;
       btnBack.onclick = () => {
         grammarSession = null;
         $("grammar-completion-area")?.classList.add("hidden");
@@ -4977,20 +5499,20 @@ QUY TẮC BẮT BUỘC:
       actions.appendChild(btnBack);
     }
 
-    // Record session log in stats (matching srs.js appendSessionLog schema)
-    const state = global.LexStorage.getState();
-    state.session_logs.unshift({
-      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: new Date().toISOString(),
-      type: "grammar",
-      title: "Ngữ pháp 12 thì",
-      learned_new: 0,
-      correct,
-      wrong,
-      accuracy: acc,
-      words: weakTenses.map((w) => w.name).slice(0, 4)
-    });
-    global.LexStorage.saveState(true);
+    // Record session log in stats (via LexSRS so pet rewards trigger uniformly)
+    if (total > 0) {
+      global.LexSRS.appendSessionLog({
+        type: "grammar",
+        title: grammarSession.scope === "mistakes" ? "Ôn câu sai · Ngữ pháp 12 thì" : "Ngữ pháp 12 thì",
+        isSrsOrMistake: grammarSession.scope === "mistakes",
+        learned_new: 0,
+        correct,
+        wrong,
+        accuracy: acc,
+        words: weakTenses.map((w) => w.name).slice(0, 4)
+      });
+    }
+    renderStreakBadge();
     grammarSession = null;
   }
 
@@ -5021,8 +5543,8 @@ QUY TẮC BẮT BUỘC:
         <td>${escapeHtml(v.ving)}</td>
         <td>${escapeHtml(v.vi)}</td>
         <td style="white-space:nowrap;">
-          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(`${v.v1}, ${v.v2.split('/')[0].trim()}, ${v.v3.split('/')[0].trim()}`)}" title="Đọc V1-V2-V3">🔊</button>
-          <button type="button" class="grammar-mini-speak" data-dict="${escapeHtml(v.v1)}" title="Tra chi tiết">📖</button>
+          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(`${v.v1}, ${v.v2.split('/')[0].trim()}, ${v.v3.split('/')[0].trim()}`)}" title="Đọc V1-V2-V3">${ico("volume")}</button>
+          <button type="button" class="grammar-mini-speak" data-dict="${escapeHtml(v.v1)}" title="Tra chi tiết">${ico("book")}</button>
         </td>
       </tr>`).join("");
     tbody.querySelectorAll("[data-speak]").forEach((b) => {
@@ -5048,6 +5570,62 @@ QUY TẮC BẮT BUỘC:
     $("stat-srs-total").textContent = `${srsTotal}`;
     $("stat-correct-total").textContent = `${tot.correct}`;
     $("stat-acc-total").textContent = `${acc}%`;
+
+    // Study Streak & 12-week heatmap
+    const streakInfo = renderStreakBadge();
+    if (streakInfo && $("streak-heatmap-grid")) {
+      $("streak-current-val").textContent = `${streakInfo.currentStreak}`;
+      $("streak-longest-val").textContent = `${streakInfo.longestStreak}`;
+      $("streak-total-days-val").textContent = `${streakInfo.totalActiveDays}`;
+      $("streak-today-val").textContent = `${streakInfo.todayCount}`;
+
+      const badge = $("streak-status-badge");
+      if (badge) {
+        badge.classList.remove("active", "at-risk", "idle");
+        if (streakInfo.studiedToday && streakInfo.currentStreak > 0) {
+          badge.classList.add("active");
+          badge.innerHTML = `${ico("check-circle")}<span>Đã giữ chuỗi hôm nay (${streakInfo.currentStreak} ngày)</span>`;
+        } else if (streakInfo.atRisk) {
+          badge.classList.add("at-risk");
+          badge.innerHTML = `${ico("clock")}<span>Học hôm nay để giữ chuỗi ${streakInfo.currentStreak} ngày</span>`;
+        } else {
+          badge.classList.add("idle");
+          badge.textContent = "Bắt đầu chuỗi hôm nay";
+        }
+      }
+
+      const monthsEl = $("streak-heatmap-months");
+      if (monthsEl && Array.isArray(streakInfo.monthLabels)) {
+        monthsEl.style.gridTemplateColumns = `repeat(${streakInfo.weeks}, minmax(0, 1fr))`;
+        monthsEl.innerHTML = streakInfo.monthLabels
+          .map((m) => `<span class="hm-month-lbl" style="grid-column:${m.weekIdx + 1};">${escapeHtml(m.label)}</span>`)
+          .join("");
+      }
+
+      const grid = $("streak-heatmap-grid");
+      grid.style.gridTemplateColumns = `repeat(${streakInfo.weeks}, minmax(0, 1fr))`;
+      grid.innerHTML = streakInfo.heatmap
+        .map((c) => {
+          const cls = ["hm-cell", `lv-${c.level}`];
+          if (c.isToday) cls.push("is-today");
+          if (c.isFuture) cls.push("is-future");
+          const tip = c.isFuture ? `${c.label} (${c.date})` : `${c.label} (${c.date}): ${c.count} lượt`;
+          return `<span class="${cls.join(" ")}" role="gridcell" title="${escapeHtml(tip)}"></span>`;
+        })
+        .join("");
+
+      const scrollEl = grid.closest(".heatmap-scroll");
+      if (scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth) {
+        scrollEl.scrollLeft = scrollEl.scrollWidth;
+      }
+
+      const rangeEl = $("streak-range-label");
+      if (rangeEl && streakInfo.heatmap.length) {
+        const first = streakInfo.heatmap[0];
+        const last = streakInfo.heatmap[streakInfo.heatmap.length - 1];
+        rangeEl.textContent = `${first.label} – ${last.label} (${streakInfo.weeks} tuần)`;
+      }
+    }
 
     // 7-day chart
     const weekly = getWeeklyStats();
@@ -5086,7 +5664,7 @@ QUY TẮC BẮT BUỘC:
             <td style="white-space:nowrap;color:var(--text-muted);">${escapeHtml(dt)}</td>
             <td><strong>${escapeHtml(l.title || l.type)}</strong></td>
             <td>${l.learned_new ? `+${l.learned_new} từ mới` : "Ôn tập"}</td>
-            <td>✅ ${l.correct || 0} · ❌ ${l.wrong || 0} (${l.accuracy || 0}%)</td>
+            <td><span class="inline-ico-label">${ico("check", "ico-green")}<span>${l.correct || 0}</span><span class="stat-sep">·</span>${ico("x", "ico-red")}<span>${l.wrong || 0}</span><span>(${l.accuracy || 0}%)</span></span></td>
             <td style="color:var(--text-muted);">${escapeHtml(wordPreview || "—")}</td>
           </tr>`;
       })
@@ -5094,6 +5672,11 @@ QUY TẮC BẮT BUỘC:
   }
 
   // ── Utilities ─────────────────────────────────────────────
+  function ico(name, extraClass = "") {
+    const cls = extraClass ? `ico ${extraClass}` : "ico";
+    return `<svg class="${cls}" aria-hidden="true"><use href="#ico-${name}"></use></svg>`;
+  }
+
   function escapeHtml(str) {
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
@@ -5222,6 +5805,10 @@ QUY TẮC BẮT BUỘC:
     }
     if ($("btn-grammar-stop")) {
       $("btn-grammar-stop").onclick = () => {
+        if (grammarSession && (grammarSession.correct + grammarSession.wrong) > 0) {
+          finishGrammarPractice();
+          return;
+        }
         grammarSession = null;
         $("grammar-play-area")?.classList.add("hidden");
         $("grammar-setup-area")?.classList.remove("hidden");
@@ -5245,21 +5832,38 @@ QUY TẮC BẮT BUỘC:
       };
     });
 
-    // AI prompt tabs, copy buttons & direct import modals (Quiz + 12 Tenses)
+    // AI prompt tabs, copy buttons & direct import modals (Vocab + Relations + Quiz + 12 Tenses)
+    renderVocabPromptBox("convert");
+    renderRelPromptBox("convert");
     renderQuizPromptBox("convert");
     renderGrammarPromptBox("convert");
+    document.querySelectorAll("#vocab-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.onclick = () => renderVocabPromptBox(b.dataset.vprompt);
+    });
+    document.querySelectorAll("#rel-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.onclick = () => renderRelPromptBox(b.dataset.rprompt);
+    });
     document.querySelectorAll("#quiz-prompt-tabs .grammar-chip-btn").forEach((b) => {
       b.onclick = () => renderQuizPromptBox(b.dataset.qprompt);
     });
     document.querySelectorAll("#grammar-prompt-tabs .grammar-chip-btn").forEach((b) => {
       b.onclick = () => renderGrammarPromptBox(b.dataset.gprompt);
     });
+    if ($("btn-vocab-copy-prompt")) {
+      $("btn-vocab-copy-prompt").onclick = () => copyTextToClipboard($("vocab-prompt-text")?.textContent || "", "Prompt Từ vựng");
+    }
+    if ($("btn-rel-copy-prompt")) {
+      $("btn-rel-copy-prompt").onclick = () => copyTextToClipboard($("rel-prompt-text")?.textContent || "", relMode === "synonym" ? "Prompt Đồng nghĩa" : "Prompt Trái nghĩa");
+    }
     if ($("btn-quiz-copy-prompt")) {
       $("btn-quiz-copy-prompt").onclick = () => copyTextToClipboard($("quiz-prompt-text")?.textContent || "", "Prompt Trắc nghiệm");
     }
     if ($("btn-grammar-copy-prompt")) {
       $("btn-grammar-copy-prompt").onclick = () => copyTextToClipboard($("grammar-prompt-text")?.textContent || "", "Prompt 12 Thì");
     }
+    if ($("btn-deck-ai")) $("btn-deck-ai").onclick = openVocabPasteAiModal;
+    if ($("btn-vocab-paste-ai")) $("btn-vocab-paste-ai").onclick = openVocabPasteAiModal;
+    if ($("btn-rel-paste-ai")) $("btn-rel-paste-ai").onclick = openRelPasteAiModal;
     if ($("btn-quiz-paste-ai")) $("btn-quiz-paste-ai").onclick = openQuizPasteAiModal;
     if ($("btn-grammar-paste-ai")) $("btn-grammar-paste-ai").onclick = openGrammarImportAiModal;
     if ($("btn-grammar-open-import")) $("btn-grammar-open-import").onclick = openGrammarImportAiModal;
@@ -5277,7 +5881,10 @@ QUY TẮC BẮT BUỘC:
       };
     }
 
-    $("btn-personalize").onclick = openPersonalizeModal;
+    $("btn-personalize").onclick = () => openPersonalizeModal("appearance");
+    if ($("btn-edit-profile-quick")) $("btn-edit-profile-quick").onclick = () => openPersonalizeModal("profile");
+    if ($("header-streak-pill")) $("header-streak-pill").onclick = () => switchTab("stats");
+    if ($("header-pet-pill")) $("header-pet-pill").onclick = () => global.LexPet?.openPetHubModal("care");
     $("btn-donate-footer").onclick = openDonateModal;
     $("input-log-file").onchange = (e) => {
       if (e.target.files[0]) handleImportLogFile(e.target.files[0]);
@@ -5290,7 +5897,7 @@ QUY TẮC BẮT BUỘC:
     });
     $("srs-card-mistake").onclick = () => {
       if (!getMistakes().length) {
-        showToast("Chưa có từ nào sai! Cố lên 💪", "info");
+        showToast("Chưa có từ nào sai! Cố lên!", "info");
         return;
       }
       startTrainer({ sourceType: "mistake" });
@@ -5336,11 +5943,13 @@ QUY TẮC BẮT BUỘC:
         if (!id) return;
         const displayName = getDeckDisplayName("vocab", id);
         openModal({
-          title: "🗑️ Xác nhận xóa bộ từ",
+          title: "Xác nhận xóa bộ từ",
+      icon: "trash",
           bodyHtml: `<p style="color:var(--text-muted);">Bạn có chắc muốn xóa bộ từ <strong>${escapeHtml(displayName)}</strong> và tiến độ của bộ này khỏi danh sách?</p>`,
           actions: [
             {
-              label: "🗑️ Xóa bộ từ",
+              label: "Xóa bộ từ",
+          icon: "trash",
               cls: "btn-danger",
               onClick: async () => {
                 await deleteDeckByKind("vocab", id);
@@ -5387,7 +5996,8 @@ QUY TẮC BẮT BUỘC:
       const id = global.LexStorage.getState().active_deck_id;
       if (!id) return;
       openModal({
-        title: "⚠️ Xác nhận đặt lại tiến độ",
+        title: "Xác nhận đặt lại tiến độ",
+      icon: "alert",
         bodyHtml: `<p style="color:var(--text-muted);">Đặt lại toàn bộ tiến độ bộ từ <strong>${escapeHtml(id)}</strong> về 0%?</p>`,
         actions: [
           {
@@ -5418,6 +6028,16 @@ QUY TẮC BẮT BUỘC:
       e.preventDefault();
       onTypingSubmit();
     };
+    if ($("btn-typing-hint")) $("btn-typing-hint").onclick = revealTypingHint;
+    if ($("btn-typing-speak")) {
+      $("btn-typing-speak").onclick = () => {
+        if (trainer?.current) speakEnglish(trainer.current.en);
+        const inp = $("typing-input");
+        if (inp) inp.focus();
+      };
+    }
+    if ($("btn-focus-mode")) $("btn-focus-mode").onclick = () => toggleFocusMode();
+    if ($("btn-exit-focus")) $("btn-exit-focus").onclick = () => toggleFocusMode(false);
 
     // Inline Vocab Editor Drawer
     $("btn-toggle-vocab-editor").onclick = () => toggleVocabEditor();
@@ -5429,7 +6049,8 @@ QUY TẮC BẮT BUỘC:
     $("vocab-search-input").oninput = renderVocabEditorTab;
     $("btn-ve-new-deck").onclick = () => {
       promptNewFileModal({
-        title: "📄 Tạo file từ vựng mới",
+        title: "Tạo file từ vựng mới",
+      icon: "file",
         placeholder: "ví dụ: ielts_topic_1.csv",
         defaultName: "my_vocabulary.csv",
         onConfirm: (clean) => {
@@ -5490,7 +6111,8 @@ QUY TẮC BẮT BUỘC:
     };
     $("btn-qa-new-deck").onclick = () => {
       promptNewFileModal({
-        title: "📄 Tạo file đề trắc nghiệm mới",
+        title: "Tạo file đề trắc nghiệm mới",
+      icon: "file",
         placeholder: "ví dụ: de_on_tap_1.csv",
         defaultName: "my_quiz.csv",
         onConfirm: (clean) => {
@@ -5552,7 +6174,7 @@ QUY TẮC BẮT BUỘC:
       if (!mistakes.length) return;
       quizQuestions = mistakes.slice();
       quizInMistakeMode = true;
-      $("quiz-file-label").textContent = `⚠️ Quiz Mistakes (${mistakes.length} câu)`;
+      $("quiz-file-label").textContent = `Quiz Mistakes (${mistakes.length} câu)`;
       $("quiz-num-slider").max = String(Math.max(1, mistakes.length));
       $("quiz-num-slider").value = String(Math.min(10, mistakes.length));
       $("quiz-num-val").textContent = $("quiz-num-slider").value;
@@ -5598,7 +6220,8 @@ QUY TẮC BẮT BUỘC:
     $("btn-rel-reset").onclick = () => {
       const label = relMode === "synonym" ? "Đồng nghĩa" : "Trái nghĩa";
       openModal({
-        title: `⚠️ Đặt lại tiến độ ${label}`,
+        title: `Đặt lại tiến độ ${label}`,
+      icon: "alert",
         bodyHtml: `<p style="color:var(--text-muted);">Bạn có chắc muốn đặt lại toàn bộ tiến độ đã học của chế độ <strong>${label}</strong> về 0%?</p>`,
         actions: [
           {
@@ -5638,7 +6261,8 @@ QUY TẮC BẮT BUỘC:
     $("btn-re-new-deck").onclick = () => {
       const isSyn = relMode === "synonym";
       promptNewFileModal({
-        title: isSyn ? "📄 Tạo file Đồng nghĩa mới" : "📄 Tạo file Trái nghĩa mới",
+        title: isSyn ? "Tạo file Đồng nghĩa mới" : "Tạo file Trái nghĩa mới",
+      icon: "file",
         placeholder: isSyn ? "ví dụ: ielts_synonyms.csv" : "ví dụ: ielts_antonyms.csv",
         defaultName: isSyn ? "my_synonyms.csv" : "my_antonyms.csv",
         onConfirm: (clean) => {
@@ -5716,7 +6340,13 @@ QUY TẮC BẮT BUỘC:
 
     // Global Keyboard Shortcuts
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeAllPopovers();
+      if (e.key === "Escape") {
+        closeAllPopovers();
+        if (!isModalOpen() && document.body.classList.contains("focus-mode")) {
+          toggleFocusMode(false);
+          return;
+        }
+      }
       if (isModalOpen()) {
         if (e.key === "Escape") closeModal();
         return;
@@ -5724,6 +6354,26 @@ QUY TẮC BẮT BUỘC:
 
       const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
       const isInput = tag === "input" || tag === "textarea" || tag === "select";
+
+      if (
+        e.key === "Tab" &&
+        activeTab === "learn" &&
+        !sessionCompleted &&
+        trainer &&
+        trainer.currentStyle === "typing_en" &&
+        !waitingForNext &&
+        document.activeElement === $("typing-input")
+      ) {
+        e.preventDefault();
+        revealTypingHint();
+        return;
+      }
+
+      if (!isInput && (e.key === "f" || e.key === "F")) {
+        e.preventDefault();
+        toggleFocusMode();
+        return;
+      }
 
       if (!isInput && (e.key === "t" || e.key === "T")) {
         e.preventDefault();
@@ -5875,6 +6525,9 @@ QUY TẮC BẮT BUỘC:
     renderQuizDeckList();
     rebuildCombinedQuizPool();
     renderRelationsSetup();
+    if (global.LexPet && typeof global.LexPet.syncFromState === "function") {
+      global.LexPet.syncFromState();
+    }
 
     const state = global.LexStorage.getState();
     if (state.active_deck_id && state.decks[state.active_deck_id]) {
@@ -5885,7 +6538,7 @@ QUY TẮC BẮT BUỘC:
         $("learn-empty-view").classList.add("hidden");
         trainer = new WordTrainer({ sourceType: "deck", deckId: state.active_deck_id, studyMode: "daily" });
         showCompletionView();
-        $("direction-banner").textContent = "🎉 Đã hoàn thành mục tiêu hôm nay! Chọn Học tiếp hoặc Ôn tập SRS phía trên.";
+        $("direction-banner").textContent = "Đã hoàn thành mục tiêu hôm nay! Chọn Học tiếp hoặc Ôn tập SRS phía trên.";
       }
     }
   }
@@ -5903,7 +6556,7 @@ QUY TẮC BẮT BUỘC:
         onRecovered: () => startTrainer({ sourceType: "deck", deckId: activeId, studyMode: "daily" })
       });
     } else if (res.status === "needs_permission") {
-      showVocabSourceBanner(`🔒 Bộ "${res.name}" có liên kết tới file gốc — bấm "Kiểm tra file gốc" để xác nhận đường dẫn hoặc chọn lại file.`);
+      showVocabSourceBanner(`Bộ "${res.name}" có liên kết tới file gốc — bấm "Kiểm tra file gốc" để xác nhận đường dẫn hoặc chọn lại file.`);
     } else if (res.status === "updated") {
       renderInitialView();
       showToast(`Đã tự động cập nhật nội dung mới từ "${res.name}"!`, "info");
@@ -5912,10 +6565,22 @@ QUY TẮC BẮT BUỘC:
     }
   }
 
+  global.LexUI = {
+    openModal,
+    closeModal,
+    showToast,
+    ico,
+    escapeHtml,
+    getSettings
+  };
+
   async function bootstrap() {
     wireEvents();
     await global.LexStorage.initState();
     renderInitialView();
+    if (global.LexPet && typeof global.LexPet.init === "function") {
+      global.LexPet.init();
+    }
 
     const autoLogRes = await global.LexStorage.syncAutoLogOnStartup({ requestPermission: false });
     await handleAutoLogSyncResult(autoLogRes, { quietIfInSync: true });

@@ -67,6 +67,33 @@
     };
   }
 
+  function defaultPetState() {
+    return {
+      enabled: true,
+      mode: "roam", // "roam" | "stay"
+      stayX: null,
+      stayY: null,
+      name: "Mochi",
+      breed: "orange",
+      coins: 60,
+      totalEarnedCoins: 60,
+      xp: 0,
+      hunger: 82,
+      happiness: 85,
+      energy: 90,
+      lastTickAt: Date.now(),
+      lastDailyBonusDate: null,
+      inventory: { dry_fish: 2, milk: 1 },
+      ownedToys: ["yarn_ball"],
+      placedToys: ["yarn_ball"],
+      propPositions: {},
+      ownedAccessories: [],
+      equippedAccessory: null,
+      ownedBreeds: ["orange"],
+      stats: { mealsFed: 0, petsGiven: 0, toysPlayed: 0 }
+    };
+  }
+
   function defaultEmptyState() {
     return {
       version: 1,
@@ -96,7 +123,8 @@
       grammar_progress: defaultGrammarProgress(),
       stats: {},
       session_logs: [],
-      settings: defaultSettings()
+      settings: defaultSettings(),
+      pet: defaultPetState()
     };
   }
 
@@ -213,6 +241,63 @@
     s.stats = s.stats || {};
     s.session_logs = Array.isArray(s.session_logs) ? s.session_logs : [];
     s.settings = Object.assign(defaultSettings(), s.settings || {});
+    const clampNeed = (v, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : fallback;
+    };
+    const pDef = defaultPetState();
+    const pRaw = s.pet && typeof s.pet === "object" ? s.pet : {};
+    const pet = Object.assign(pDef, pRaw);
+    pet.enabled = pet.enabled !== false;
+    if (pRaw.mode === "hidden") {
+      pet.enabled = false;
+      pet.mode = "roam";
+    } else if (pRaw.mode === "corner") {
+      pet.mode = "stay";
+    } else {
+      pet.mode = pRaw.mode === "stay" ? "stay" : "roam";
+    }
+    pet.stayX = pRaw.stayX !== null && pRaw.stayX !== undefined && Number.isFinite(Number(pRaw.stayX)) ? Number(pRaw.stayX) : null;
+    pet.stayY = pRaw.stayY !== null && pRaw.stayY !== undefined && Number.isFinite(Number(pRaw.stayY)) ? Number(pRaw.stayY) : null;
+    pet.name = typeof pet.name === "string" && pet.name.trim() ? pet.name.trim().slice(0, 24) : "Mochi";
+    pet.breed = typeof pet.breed === "string" && pet.breed ? pet.breed : "orange";
+    pet.coins = Math.max(0, Math.floor(Number(pet.coins) || 0));
+    pet.totalEarnedCoins = Math.max(pet.coins, Math.floor(Number(pet.totalEarnedCoins) || 0));
+    pet.xp = Math.max(0, Math.floor(Number(pet.xp) || 0));
+    pet.hunger = clampNeed(pRaw.hunger, 82);
+    pet.happiness = clampNeed(pRaw.happiness, 85);
+    pet.energy = clampNeed(pRaw.energy, 90);
+    pet.lastTickAt = Number.isFinite(Number(pRaw.lastTickAt)) ? Number(pRaw.lastTickAt) : Date.now();
+    pet.lastDailyBonusDate = typeof pet.lastDailyBonusDate === "string" ? pet.lastDailyBonusDate : null;
+    pet.inventory = pet.inventory && typeof pet.inventory === "object" && !Array.isArray(pet.inventory) ? pet.inventory : {};
+    pet.ownedToys = Array.isArray(pet.ownedToys) ? pet.ownedToys : ["yarn_ball"];
+    pet.placedToys = Array.isArray(pet.placedToys) ? pet.placedToys : ["yarn_ball"];
+    const normPropPos = {};
+    if (pRaw.propPositions && typeof pRaw.propPositions === "object" && !Array.isArray(pRaw.propPositions)) {
+      for (const [tid, pos] of Object.entries(pRaw.propPositions)) {
+        if (!pos || typeof pos !== "object") continue;
+        const px = Number(pos.x);
+        if (!Number.isFinite(px)) continue;
+        const pyRaw = pos.y;
+        const py = pyRaw === null || pyRaw === undefined ? null : Number(pyRaw);
+        normPropPos[tid] = {
+          x: Math.round(px),
+          y: py !== null && Number.isFinite(py) ? Math.round(py) : null
+        };
+      }
+    }
+    pet.propPositions = normPropPos;
+    pet.ownedAccessories = Array.isArray(pet.ownedAccessories) ? pet.ownedAccessories : [];
+    pet.equippedAccessory = typeof pet.equippedAccessory === "string" ? pet.equippedAccessory : null;
+    pet.ownedBreeds = Array.isArray(pet.ownedBreeds) ? pet.ownedBreeds : ["orange"];
+    if (!pet.ownedBreeds.includes("orange")) pet.ownedBreeds.unshift("orange");
+    const stRaw = pRaw.stats && typeof pRaw.stats === "object" ? pRaw.stats : {};
+    pet.stats = {
+      mealsFed: Math.max(0, Math.floor(Number(stRaw.mealsFed) || 0)),
+      petsGiven: Math.max(0, Math.floor(Number(stRaw.petsGiven) || 0)),
+      toysPlayed: Math.max(0, Math.floor(Number(stRaw.toysPlayed) || 0))
+    };
+    s.pet = pet;
     return s;
   }
 
@@ -559,6 +644,7 @@
     getUnsavedMeta,
     downloadCsvFile,
     defaultSettings,
+    defaultPetState,
     cloneDeep,
     supportsFilePicker,
     supportsAutoLogPicker,

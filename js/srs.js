@@ -312,12 +312,145 @@
     return { correct, wrong };
   }
 
+  function getStudyStreakStats(weeks = 52) {
+    const state = global.LexStorage.getState() || {};
+    const activity = {};
+
+    const addCount = (iso, cnt) => {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const n = Number(cnt) || 0;
+      if (n <= 0) return;
+      activity[iso] = Math.max(activity[iso] || 0, n);
+    };
+
+    // 1. Daily answer stats
+    const stats = state.stats || {};
+    for (const [iso, entry] of Object.entries(stats)) {
+      addCount(iso, (entry && entry.correct || 0) + (entry && entry.wrong || 0));
+    }
+
+    // 2. Session logs (handles UTC timestamps safely into local calendar day)
+    const logs = state.session_logs || [];
+    for (const log of logs) {
+      if (!log || !log.timestamp) continue;
+      const rawTs = String(log.timestamp);
+      let iso = rawTs.slice(0, 10);
+      if (rawTs.endsWith("Z")) {
+        const parsed = new Date(rawTs);
+        if (!Number.isNaN(parsed.getTime())) iso = toLocalDateStr(parsed);
+      }
+      const n = Math.max(1, (log.correct || 0) + (log.wrong || 0) + (log.learned_new || 0));
+      addCount(iso, n);
+    }
+
+    // 3. Per-deck daily learning history
+    const deckProg = state.deck_progress || {};
+    for (const rec of Object.values(deckProg)) {
+      const dh = rec && rec.daily_history;
+      if (!dh) continue;
+      for (const [iso, cnt] of Object.entries(dh)) {
+        addCount(iso, cnt);
+      }
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayIso = toLocalDateStr(today);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const yesterdayIso = toLocalDateStr(yesterday);
+
+    const todayCount = activity[todayIso] || 0;
+    const studiedToday = todayCount > 0;
+
+    // Current consecutive streak (if yesterday active and today not yet, streak stays alive at risk)
+    let currentStreak = 0;
+    const cursor = new Date(today);
+    if (!studiedToday) {
+      if ((activity[yesterdayIso] || 0) > 0) cursor.setDate(today.getDate() - 1);
+    }
+    if ((activity[toLocalDateStr(cursor)] || 0) > 0) {
+      while ((activity[toLocalDateStr(cursor)] || 0) > 0) {
+        currentStreak++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+    }
+    const atRisk = !studiedToday && currentStreak > 0;
+
+    // Longest streak across all recorded active days (UTC midnight diff prevents DST drift)
+    const activeDates = Object.keys(activity).filter((k) => activity[k] > 0).sort();
+    let longestStreak = 0;
+    let run = 0;
+    let prevDayNum = null;
+    for (const iso of activeDates) {
+      const [y, m, d] = iso.split("-").map(Number);
+      const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+      if (prevDayNum !== null && dayNum === prevDayNum + 1) run++;
+      else run = 1;
+      if (run > longestStreak) longestStreak = run;
+      prevDayNum = dayNum;
+    }
+
+    // Build full Mon–Sun weeks ending on the current week's Sunday
+    const safeWeeks = Math.max(4, Math.min(53, Number(weeks) || 52));
+    const monOffset = (today.getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const thisMonday = new Date(today);
+    thisMonday.setDate(today.getDate() - monOffset);
+    const startMonday = new Date(thisMonday);
+    startMonday.setDate(thisMonday.getDate() - (safeWeeks - 1) * 7);
+
+    const pad = (n) => String(n).padStart(2, "0");
+    const heatmap = [];
+    const monthLabels = [];
+    let prevMonth = -1;
+    let lastLabeledWeek = -10;
+    for (let i = 0; i < safeWeeks * 7; i++) {
+      const d = new Date(startMonday);
+      d.setDate(startMonday.getDate() + i);
+      const iso = toLocalDateStr(d);
+      const count = activity[iso] || 0;
+      const level = count === 0 ? 0 : count < 10 ? 1 : count < 25 ? 2 : count < 50 ? 3 : 4;
+      heatmap.push({
+        date: iso,
+        label: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`,
+        count,
+        level,
+        isToday: iso === todayIso,
+        isFuture: d.getTime() > today.getTime()
+      });
+      if (i % 7 === 0) {
+        const w = i / 7;
+        const m = d.getMonth();
+        if ((w === 0 || m !== prevMonth) && (w - lastLabeledWeek >= 3)) {
+          monthLabels.push({ weekIdx: w, label: `Th${m + 1}` });
+          lastLabeledWeek = w;
+        }
+        prevMonth = m;
+      }
+    }
+
+    return {
+      currentStreak,
+      longestStreak,
+      totalActiveDays: activeDates.length,
+      studiedToday,
+      atRisk,
+      todayCount,
+      heatmap,
+      monthLabels,
+      weeks: safeWeeks
+    };
+  }
+
   function appendSessionLog(entry) {
     const state = global.LexStorage.getState();
     state.session_logs.unshift(Object.assign({
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: toLocalIso(new Date())
     }, entry));
+    if (global.LexPet && typeof global.LexPet.onStudySessionComplete === "function") {
+      global.LexPet.onStudySessionComplete(entry);
+    }
     global.LexStorage.saveState(true);
   }
 
@@ -1097,6 +1230,7 @@
     recordStat,
     getWeeklyStats,
     getTotalStats,
+    getStudyStreakStats,
     appendSessionLog,
     getDeckRecord,
     getDeckStats,
