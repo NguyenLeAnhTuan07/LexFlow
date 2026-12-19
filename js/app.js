@@ -600,86 +600,185 @@
     return "";
   }
 
-  function renderDictionaryResult(res) {
+  let dictDirection = "en-vi"; // "en-vi" | "vi-en"
+  let _dictSearchSeq = 0;
+
+  function renderVerbFormsHtml(verbInfo) {
+    if (!verbInfo) return "";
+    const badgeCls = verbInfo.irregular ? "irregular" : "regular";
+    const badgeText = verbInfo.irregular ? "⭐ Bất quy tắc" : "Có quy tắc";
+    const cells = [
+      { key: "v1", label: "V1 Nguyên thể", val: verbInfo.v1 },
+      { key: "v2", label: "V2 Quá khứ", val: verbInfo.v2 },
+      { key: "v3", label: "V3 Phân từ 2", val: verbInfo.v3 },
+      { key: "ving", label: "V-ing Phân từ 1", val: verbInfo.ving }
+    ];
+    return `
+      <div class="dict-verb-box">
+        <div class="dict-verb-head">
+          <span class="dict-verb-title">🔤 Bảng chia động từ (V1 · V2 · V3 · V-ing)</span>
+          <span class="dict-verb-badge ${badgeCls}">${badgeText}</span>
+        </div>
+        <div class="dict-verb-grid">
+          ${cells
+            .map((c) => {
+              const speakVal = c.val.split("/")[0].trim();
+              const isMatch = verbInfo.matchedForm === c.key;
+              return `
+                <button type="button" class="dict-verb-cell${isMatch ? " is-match" : ""}" data-speak="${escapeHtml(speakVal)}" title="Nghe phát âm '${escapeHtml(speakVal)}'">
+                  <span class="dict-verb-lbl">${c.label}</span>
+                  <span class="dict-verb-val"><span>${escapeHtml(c.val)}</span><span style="font-size:0.78rem;opacity:0.75;">🔊</span></span>
+                </button>`;
+            })
+            .join("")}
+        </div>
+        ${verbInfo.vi ? `<div class="dict-verb-vi">Nghĩa động từ gốc (<strong>${escapeHtml(verbInfo.v1)}</strong>): ${escapeHtml(verbInfo.vi)}</div>` : ""}
+      </div>`;
+  }
+
+  function renderTranslateBoxHtml(trRes, direction) {
+    if (!trRes || trRes.empty) return "";
+    if (!trRes.found) {
+      return `
+        <div class="dict-translate-box">
+          <div class="dict-translate-head">
+            <span class="dict-provider-tag">🌐 Google Dịch</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--red-text);">${escapeHtml(trRes.error || "Không dịch được lúc này.")}</div>
+        </div>`;
+    }
+    const posHtml = Array.isArray(trRes.dictEntries) && trRes.dictEntries.length
+      ? `<div class="dict-translate-pos-list">${trRes.dictEntries
+          .map((e) => `<div><strong>${escapeHtml(e.pos)}:</strong> ${escapeHtml(e.terms.join(", "))}</div>`)
+          .join("")}</div>`
+      : "";
+    const speakText = direction === "vi-en" ? trRes.translated : trRes.text;
+    const reverseLookupBtn = direction === "vi-en" && trRes.translated.split(/\s+/).length <= 3
+      ? `<button type="button" class="btn btn-primary btn-sm" id="dict-btn-reverse-lookup" data-word="${escapeHtml(trRes.translated)}" style="margin-top:8px;">📖 Tra từ điển tiếng Anh "${escapeHtml(trRes.translated)}"</button>`
+      : "";
+    return `
+      <div class="dict-translate-box">
+        <div class="dict-translate-head">
+          <span class="dict-provider-tag">🌐 ${escapeHtml(trRes.provider || "Google Dịch")} (${direction === "vi-en" ? "Việt ➔ Anh" : "Anh ➔ Việt"})</span>
+          <button type="button" class="grammar-mini-speak" id="dict-btn-speak-tr" data-speak="${escapeHtml(speakText)}">🔊 Nghe</button>
+        </div>
+        <div class="dict-translate-main">${escapeHtml(trRes.translated)}</div>
+        ${posHtml}
+        ${reverseLookupBtn}
+      </div>`;
+  }
+
+  function renderDictionaryResult(payload) {
     const body = $("dict-result-body");
     const camLink = $("dict-link-cambridge");
     const oxfLink = $("dict-link-oxford");
+    const gtLink = $("dict-link-gtrans");
     if (!body) return;
 
-    const links = res || global.LexDict.buildExternalLinks("");
+    const direction = (payload && payload.direction) || dictDirection;
+    const links = (payload && payload.links) || global.LexDict.buildExternalLinks("", direction === "vi-en" ? "vi" : "en", direction === "vi-en" ? "en" : "vi");
     if (camLink) camLink.href = links.cambridgeUrl;
     if (oxfLink) oxfLink.href = links.oxfordUrl;
+    if (gtLink) gtLink.href = links.googleTranslateUrl;
 
-    if (!res || res.empty) {
-      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">Nhập một từ tiếng Anh ở ô phía trên rồi nhấn <strong>Enter</strong> hoặc <strong>🔍 Tra</strong> để xem IPA, phát âm giọng thật và định nghĩa.</p>`;
+    if (!payload || payload.empty) {
+      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">${
+        direction === "vi-en"
+          ? "Nhập từ hoặc câu tiếng Việt ở ô phía trên rồi nhấn <strong>Enter</strong> hoặc <strong>🔍 Tra</strong> để dịch sang tiếng Anh."
+          : "Nhập một từ, cụm từ hoặc câu tiếng Anh ở ô phía trên để xem <strong>Google Dịch</strong>, bảng chia động từ <strong>V1/V2/V3/V-ing</strong>, IPA và định nghĩa."
+      }</p>`;
       return;
     }
 
-    if (!res.found) {
-      const msg = res.offline
-        ? res.error
-        : `Không tìm thấy mục từ <strong>"${escapeHtml(res.word)}"</strong> trong Free Dictionary API (có thể là cụm từ dài hoặc dạng biến thể).`;
-      body.innerHTML = `
-        <div class="dict-meaning-block">
-          <p style="color:#fca5a5;font-size:0.9rem;margin-bottom:6px;">${msg}</p>
-          <p style="color:var(--text-muted);font-size:0.84rem;">Bạn có thể bấm 2 nút <strong>Cambridge</strong> hoặc <strong>Oxford</strong> phía trên để tra trực tiếp từ này trên từ điển chuẩn.</p>
-        </div>`;
-      return;
-    }
+    const { trRes, dictRes, verbInfo, isSentence } = payload;
+    const trHtml = renderTranslateBoxHtml(trRes, direction);
+    const verbHtml = direction === "en-vi" ? renderVerbFormsHtml(verbInfo) : "";
 
-    const ipaBadges = [];
-    const audioButtons = [];
-    const seenIpaText = new Set();
-    res.phonetics.forEach((p) => {
-      if (p.text && !seenIpaText.has(p.text)) {
-        seenIpaText.add(p.text);
-        ipaBadges.push(`<span class="dict-ipa">${escapeHtml(p.text)}</span>`);
-      }
-      if (p.audio) {
-        const label = p.accent ? `🔊 ${p.accent}` : "🔊 Nghe";
-        audioButtons.push(`<button type="button" class="dict-audio-btn" data-audio="${escapeHtml(p.audio)}">${label}</button>`);
-      }
-    });
+    let dictHtml = "";
+    if (direction === "en-vi" && !isSentence) {
+      if (dictRes && dictRes.found) {
+        const ipaBadges = [];
+        const audioButtons = [];
+        const seenIpaText = new Set();
+        dictRes.phonetics.forEach((p) => {
+          if (p.text && !seenIpaText.has(p.text)) {
+            seenIpaText.add(p.text);
+            ipaBadges.push(`<span class="dict-ipa">${escapeHtml(p.text)}</span>`);
+          }
+          if (p.audio) {
+            const label = p.accent ? `🔊 ${p.accent}` : "🔊 Nghe";
+            audioButtons.push(`<button type="button" class="dict-audio-btn" data-audio="${escapeHtml(p.audio)}">${label}</button>`);
+          }
+        });
 
-    const meaningsHtml = res.meanings
-      .map((m) => {
-        const defs = m.definitions
-          .map((d) => `
-            <li>
-              <div>${escapeHtml(d.definition)}</div>
-              ${d.example ? `<div class="dict-def-ex">"${escapeHtml(d.example)}"</div>` : ""}
-            </li>`)
+        const meaningsHtml = dictRes.meanings
+          .map((m) => {
+            const defs = m.definitions
+              .map((d) => `
+                <li>
+                  <div>${escapeHtml(d.definition)}</div>
+                  ${d.example ? `<div class="dict-def-ex">"${escapeHtml(d.example)}"</div>` : ""}
+                </li>`)
+              .join("");
+            return `
+              <div class="dict-meaning-block">
+                ${m.partOfSpeech ? `<span class="dict-pos-tag">${escapeHtml(m.partOfSpeech)}</span>` : ""}
+                <ol class="dict-def-list">${defs}</ol>
+              </div>`;
+          })
           .join("");
-        return `
+
+        const synHtml = dictRes.synonyms.length
+          ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Đồng nghĩa:</span>${dictRes.synonyms
+              .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
+              .join("")}</div>`
+          : "";
+        const antHtml = dictRes.antonyms.length
+          ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Trái nghĩa:</span>${dictRes.antonyms
+              .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
+              .join("")}</div>`
+          : "";
+
+        dictHtml = `
+          <div class="dict-head">
+            <span class="dict-headword">${escapeHtml(dictRes.word)}</span>
+            ${ipaBadges.join("")}
+            ${audioButtons.join("")}
+          </div>
+          ${meaningsHtml}
+          ${synHtml}
+          ${antHtml}`;
+      } else if (!trRes || !trRes.found) {
+        const msg = dictRes && dictRes.offline
+          ? dictRes.error
+          : `Không tìm thấy mục từ <strong>"${escapeHtml((dictRes && dictRes.word) || payload.query)}"</strong> trong Free Dictionary API.`;
+        dictHtml = `
           <div class="dict-meaning-block">
-            ${m.partOfSpeech ? `<span class="dict-pos-tag">${escapeHtml(m.partOfSpeech)}</span>` : ""}
-            <ol class="dict-def-list">${defs}</ol>
+            <p style="color:var(--red-text);font-size:0.9rem;margin-bottom:6px;">${msg}</p>
+            <p style="color:var(--text-muted);font-size:0.84rem;">Bạn có thể bấm 3 nút <strong>Google Dịch / Cambridge / Oxford</strong> phía trên để tra trực tiếp.</p>
           </div>`;
-      })
-      .join("");
+      }
+    }
 
-    const synHtml = res.synonyms.length
-      ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Đồng nghĩa:</span>${res.synonyms
-          .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
-          .join("")}</div>`
-      : "";
-    const antHtml = res.antonyms.length
-      ? `<div class="dict-chip-wrap"><span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">Trái nghĩa:</span>${res.antonyms
-          .map((w) => `<button type="button" class="dict-word-chip" data-lookup="${escapeHtml(w)}">${escapeHtml(w)}</button>`)
-          .join("")}</div>`
-      : "";
+    body.innerHTML = `${trHtml}${verbHtml}${dictHtml}`;
 
-    body.innerHTML = `
-      <div class="dict-head">
-        <span class="dict-headword">${escapeHtml(res.word)}</span>
-        ${ipaBadges.join("")}
-        ${audioButtons.join("")}
-      </div>
-      ${meaningsHtml}
-      ${synHtml}
-      ${antHtml}
-    `;
+    const speakTrBtn = $("dict-btn-speak-tr");
+    if (speakTrBtn) speakTrBtn.onclick = () => speakEnglish(speakTrBtn.dataset.speak);
 
+    const revBtn = $("dict-btn-reverse-lookup");
+    if (revBtn) {
+      revBtn.onclick = () => {
+        dictDirection = "en-vi";
+        updateDictDirectionUI();
+        const w = revBtn.dataset.word;
+        if ($("dict-search-input")) $("dict-search-input").value = w;
+        runDictionarySearch(w);
+      };
+    }
+
+    body.querySelectorAll(".dict-verb-cell").forEach((cell) => {
+      cell.onclick = () => speakEnglish(cell.dataset.speak);
+    });
     body.querySelectorAll(".dict-audio-btn").forEach((btn) => {
       btn.onclick = () => global.LexDict.playAudioUrl(btn.dataset.audio);
     });
@@ -692,43 +791,109 @@
     });
   }
 
-  async function runDictionarySearch(rawWord) {
-    const body = $("dict-result-body");
-    const camLink = $("dict-link-cambridge");
-    const oxfLink = $("dict-link-oxford");
-    const clean = global.LexDict.cleanLookupQuery(rawWord);
-    const links = global.LexDict.buildExternalLinks(clean);
-    if (camLink) camLink.href = links.cambridgeUrl;
-    if (oxfLink) oxfLink.href = links.oxfordUrl;
+  function updateDictDirectionUI() {
+    const dirBtn = $("dict-dir-toggle");
+    const inp = $("dict-search-input");
+    if (dirBtn) {
+      dirBtn.textContent = dictDirection === "vi-en" ? "🇻🇳 VI ➔ 🇬🇧 EN" : "🇬🇧 EN ➔ 🇻🇳 VI";
+      dirBtn.title = "Bấm để đổi chiều dịch Anh ⇄ Việt";
+    }
+    if (inp) {
+      inp.placeholder = dictDirection === "vi-en"
+        ? "Nhập từ hoặc câu tiếng Việt cần dịch..."
+        : "Nhập từ, cụm từ hoặc câu tiếng Anh...";
+    }
+  }
 
-    if (!clean) {
-      renderDictionaryResult({ empty: true, ...links });
+  async function runDictionarySearch(rawWord) {
+    const seq = ++_dictSearchSeq;
+    const body = $("dict-result-body");
+    const sl = dictDirection === "vi-en" ? "vi" : "en";
+    const tl = dictDirection === "vi-en" ? "en" : "vi";
+    const rawTr = global.LexDict.cleanTranslateQuery(rawWord);
+    const cleanWord = global.LexDict.cleanLookupQuery(rawWord);
+    const links = global.LexDict.buildExternalLinks(dictDirection === "vi-en" ? rawTr : (cleanWord || rawTr), sl, tl);
+
+    if ($("dict-link-cambridge")) $("dict-link-cambridge").href = links.cambridgeUrl;
+    if ($("dict-link-oxford")) $("dict-link-oxford").href = links.oxfordUrl;
+    if ($("dict-link-gtrans")) $("dict-link-gtrans").href = links.googleTranslateUrl;
+
+    if (!rawTr) {
+      renderDictionaryResult({ empty: true, direction: dictDirection, links });
       return;
     }
+
     if (body) {
-      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">⏳ Đang tra từ <strong>"${escapeHtml(clean)}"</strong>...</p>`;
+      body.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">⏳ Đang tra &amp; dịch <strong>"${escapeHtml(rawTr)}"</strong>...</p>`;
     }
-    const res = await global.LexDict.lookup(clean);
-    if (!isModalOpen() || !$("dict-result-body")) return;
-    renderDictionaryResult(res);
+
+    if (dictDirection === "vi-en") {
+      const trRes = await global.LexDict.translateWithGoogle(rawTr, "vi", "en");
+      if (seq !== _dictSearchSeq || !isModalOpen() || !$("dict-result-body")) return;
+      renderDictionaryResult({ direction: "vi-en", query: rawTr, links, trRes, dictRes: null, verbInfo: null, isSentence: false });
+      return;
+    }
+
+    const wordsCount = rawTr.split(/\s+/).filter(Boolean).length;
+    const isSentence = wordsCount > 3;
+
+    // Immediate irregular verb lookup (even before API completes)
+    let verbInfo = !isSentence && global.LexVerbs ? global.LexVerbs.lookupVerbForms(cleanWord, false) : null;
+
+    const [trRes, dictResRaw] = await Promise.all([
+      global.LexDict.translateWithGoogle(rawTr, "en", "vi"),
+      !isSentence ? global.LexDict.lookup(cleanWord) : Promise.resolve(null)
+    ]);
+    if (seq !== _dictSearchSeq || !isModalOpen() || !$("dict-result-body")) return;
+
+    let dictRes = dictResRaw;
+    // If user searched an irregular inflected form (e.g. "went", "gone") and dict had no entry, fetch base verb V1
+    if (!isSentence && verbInfo && verbInfo.irregular && verbInfo.v1.toLowerCase() !== cleanWord.toLowerCase()) {
+      if (!dictRes || !dictRes.found) {
+        const baseRes = await global.LexDict.lookup(verbInfo.v1);
+        if (seq !== _dictSearchSeq || !isModalOpen() || !$("dict-result-body")) return;
+        if (baseRes && baseRes.found) dictRes = baseRes;
+      }
+    }
+
+    // If not irregular, check if Free Dictionary marks it as a verb -> conjugate regular V1/V2/V3/V-ing
+    if (!verbInfo && !isSentence && global.LexVerbs && dictRes && dictRes.found) {
+      const isVerb = (dictRes.meanings || []).some((m) => /\bverb\b/i.test(m.partOfSpeech || ""));
+      if (isVerb) {
+        verbInfo = global.LexVerbs.lookupVerbForms(dictRes.word || cleanWord, true);
+      }
+    }
+
+    renderDictionaryResult({
+      direction: "en-vi",
+      query: rawTr,
+      links,
+      trRes,
+      dictRes,
+      verbInfo,
+      isSentence
+    });
   }
 
   function openDictionaryModal(initialWord = "", e = null) {
     if (e) e.stopPropagation();
     if (!global.LexDict) return;
+    dictDirection = "en-vi";
     const clean = global.LexDict.cleanLookupQuery(initialWord);
-    const links = global.LexDict.buildExternalLinks(clean);
+    const links = global.LexDict.buildExternalLinks(clean, "en", "vi");
 
     openModal({
-      title: "📖 Tra từ điển nhanh",
+      title: "📖 Tra từ điển & Google Dịch",
       bodyHtml: `
         <div class="dict-search-row">
-          <input id="dict-search-input" type="text" class="text-input" value="${escapeHtml(clean)}" placeholder="Nhập từ tiếng Anh cần tra..." autocomplete="off" spellcheck="false" />
+          <button id="dict-dir-toggle" type="button" class="btn btn-outline btn-sm dict-dir-btn" title="Bấm để đổi chiều dịch Anh ⇄ Việt">🇬🇧 EN ➔ 🇻🇳 VI</button>
+          <input id="dict-search-input" type="text" class="text-input" value="${escapeHtml(clean)}" placeholder="Nhập từ, cụm từ hoặc câu tiếng Anh..." autocomplete="off" spellcheck="false" />
           <button id="dict-search-btn" type="button" class="btn btn-primary btn-sm">🔍 Tra</button>
         </div>
         <div class="dict-ext-links">
-          <a id="dict-link-cambridge" class="dict-ext-link" href="${escapeHtml(links.cambridgeUrl)}" target="_blank" rel="noopener noreferrer">📘 Mở Cambridge Dictionary ↗</a>
-          <a id="dict-link-oxford" class="dict-ext-link" href="${escapeHtml(links.oxfordUrl)}" target="_blank" rel="noopener noreferrer">📕 Mở Oxford Learner's ↗</a>
+          <a id="dict-link-gtrans" class="dict-ext-link" href="${escapeHtml(links.googleTranslateUrl)}" target="_blank" rel="noopener noreferrer">🌐 Mở Google Dịch ↗</a>
+          <a id="dict-link-cambridge" class="dict-ext-link" href="${escapeHtml(links.cambridgeUrl)}" target="_blank" rel="noopener noreferrer">📘 Cambridge ↗</a>
+          <a id="dict-link-oxford" class="dict-ext-link" href="${escapeHtml(links.oxfordUrl)}" target="_blank" rel="noopener noreferrer">📕 Oxford ↗</a>
         </div>
         <div id="dict-result-body" class="dict-result-body"></div>
       `,
@@ -738,6 +903,18 @@
     setTimeout(() => {
       const input = $("dict-search-input");
       const btn = $("dict-search-btn");
+      const dirBtn = $("dict-dir-toggle");
+      if (dirBtn) {
+        dirBtn.onclick = () => {
+          dictDirection = dictDirection === "en-vi" ? "vi-en" : "en-vi";
+          updateDictDirectionUI();
+          if (input && input.value.trim()) runDictionarySearch(input.value);
+          else if (input) {
+            renderDictionaryResult({ empty: true, direction: dictDirection });
+            input.focus();
+          }
+        };
+      }
       if (btn) btn.onclick = () => runDictionarySearch(input ? input.value : "");
       if (input) {
         input.onkeydown = (ev) => {
@@ -791,6 +968,7 @@
     if (tab === "stats") renderStatsTab();
     if (tab === "quiz") updateQuizMistakeBadge();
     if (tab === "relations") renderRelationsSetup();
+    if (tab === "grammar") renderGrammarTab();
   }
 
   function promptNewFileModal({ title, placeholder, defaultName, onConfirm }) {
@@ -3727,6 +3905,1099 @@
     showToast(`Đã thêm vào "${relEditorDeckName}"!`, "success");
   }
 
+  // ── 12 English Tenses Grammar Module ──────────────────────
+  let grammarSubView = "overview"; // overview | detail | practice | irregular
+  let grammarGroupFilter = "all";
+  let grammarSelectedTenseId = "present_simple";
+  let grammarBuilderGroup = "past";
+  let grammarBuilderAspect = "perfect_continuous";
+  let grammarIrrMode = "all"; // all | common
+  let grammarSession = null;
+
+  const AI_PROMPTS = {
+    quiz_convert: `Hãy chuyển toàn bộ câu hỏi trắc nghiệm từ file Word / PDF / văn bản tôi gửi sang đúng định dạng CSV để nhập vào LexFlow Web.
+
+QUY TẮC BẮT BUỘC:
+1. Dòng đầu tiên (header) ghi chính xác:
+Question,Answer,A,B,C,D
+2. Cột thứ 2 (Answer) CHỈ ghi 1 chữ cái in hoa duy nhất: A, B, C hoặc D.
+3. Nếu nội dung câu hỏi hoặc đáp án có dấu phẩy (,), PHẢI bọc toàn bộ ô đó trong dấu ngoặc kép "...". Nếu bên trong có dấu ", nhân đôi thành "".
+4. Không bỏ sót câu nào, giữ nguyên nội dung gốc (chỉ sửa lỗi ngắt dòng do PDF).
+5. CHỈ trả về kết quả trong đúng 1 khung code \`\`\`csv ... \`\`\`, không giải thích dài dòng bên ngoài.
+
+Ví dụ mẫu:
+\`\`\`csv
+Question,Answer,A,B,C,D
+"She ___ to school every day.",B,go,goes,going,went
+"Yesterday, I ___ a good movie.",A,watched,watch,watches,watching
+\`\`\``,
+
+    quiz_generate: `Hãy tạo [SỐ CÂU: ví dụ 20] câu hỏi trắc nghiệm tiếng Anh về chủ đề: [CHỦ ĐỀ / TRÌNH ĐỘ: ví dụ 12 thì tiếng Anh cơ bản / TOEIC Part 5 / IELTS].
+
+QUY TẮC BẮT BUỘC:
+1. Dòng đầu tiên (header) ghi chính xác:
+Question,Answer,A,B,C,D
+2. Cột thứ 2 (Answer) CHỈ ghi 1 chữ cái in hoa: A, B, C hoặc D (phân bổ đều các đáp án).
+3. Nếu ô nào có dấu phẩy (,), bọc ô đó trong dấu ngoặc kép "...".
+4. Các đáp án nhiễu hợp lý, chỉ có 1 đáp án đúng duy nhất.
+5. CHỈ trả về đúng 1 khung code \`\`\`csv ... \`\`\`, không thêm bình luận ngoài khung.
+
+Ví dụ mẫu:
+\`\`\`csv
+Question,Answer,A,B,C,D
+"By the time I arrived, she ___ already left.",C,has,have,had,was
+\`\`\``,
+
+    grammar_convert: `Hãy chuyển toàn bộ bài tập 12 thì tiếng Anh từ file Word / PDF / văn bản tôi gửi sang JSON array để nhập trực tiếp vào tab "12 Thì" của LexFlow Web.
+
+QUY TẮC BẮT BUỘC:
+1. CHỈ trả về đúng 1 mảng JSON hợp lệ trong khung \`\`\`json ... \`\`\`.
+2. Mỗi câu bắt buộc có:
+   - "tenseId": chỉ dùng 1 trong 12 mã sau:
+     present_simple, present_continuous, present_perfect, present_perfect_continuous,
+     past_simple, past_continuous, past_perfect, past_perfect_continuous,
+     future_simple, future_continuous, future_perfect, future_perfect_continuous
+   - "type": "identify" | "mcq" | "fill" | "error"
+   - "explain": giải thích ngắn gọn bằng tiếng Việt (nêu dấu hiệu → thì → công thức)
+   - "fullSentence": câu tiếng Anh hoàn chỉnh đúng ngữ pháp (nên có)
+3. Mẫu cho đủ 4 dạng bài:
+   - identify / mcq: { "tenseId": "past_perfect", "type": "mcq", "prompt": "Before she went to bed, she ___ (do) her homework.", "choices": ["did", "has done", "had done", "was doing"], "answerIndex": 2, "fullSentence": "Before she went to bed, she had done her homework.", "explain": "Hành động xảy ra trước một hành động quá khứ khác → had + V3." }
+   - fill: { "tenseId": "past_simple", "type": "fill", "prompt": "I ___ (not / go) to school yesterday.", "answers": ["didn't go", "did not go"], "fullSentence": "I didn't go to school yesterday.", "explain": "Dấu hiệu 'yesterday' → didn't + V_inf." }
+   - error: { "tenseId": "past_simple", "type": "error", "segments": [{"text":"Susie "},{"text":"goes","opt":"A"},{"text":" out "},{"text":"4 hours ago","opt":"B"},{"text":" and "},{"text":"hasn't returned","opt":"C"},{"text":" "},{"text":"yet","opt":"D"},{"text":"."}], "wrongOpt": "A", "correction": "goes → went", "fullSentence": "Susie went out 4 hours ago and hasn't returned yet.", "explain": "Có '4 hours ago' → phải chia Quá khứ đơn (went)." }`,
+
+    grammar_generate: `Hãy tạo [SỐ CÂU: ví dụ 16] câu bài tập ôn luyện ngữ pháp tiếng Anh cho phạm vi: [NHÓM THÌ: ví dụ Tất cả 12 thì / Phân biệt Quá khứ đơn và Hiện tại hoàn thành], mức độ: [Cơ bản / Trung bình / Nâng cao].
+
+Chia đều cả 4 dạng: identify (nhận diện thì), mcq (trắc nghiệm chia động từ), fill (gõ chia động từ), error (tìm lỗi sai).
+
+QUY TẮC BẮT BUỘC:
+1. CHỈ trả về đúng 1 mảng JSON hợp lệ trong khung \`\`\`json ... \`\`\`.
+2. "tenseId" chỉ dùng 1 trong 12 mã:
+   present_simple, present_continuous, present_perfect, present_perfect_continuous,
+   past_simple, past_continuous, past_perfect, past_perfect_continuous,
+   future_simple, future_continuous, future_perfect, future_perfect_continuous
+3. Giải thích "explain" ngắn gọn bằng tiếng Việt (nêu rõ dấu hiệu nhận biết & công thức).
+4. Dùng đúng cấu trúc mẫu:
+   - identify / mcq: { "tenseId": "...", "type": "mcq", "prompt": "...", "choices": ["...","...","...","..."], "answerIndex": 0, "fullSentence": "...", "explain": "..." }
+   - fill: { "tenseId": "...", "type": "fill", "prompt": "...", "answers": ["...", "..."], "fullSentence": "...", "explain": "..." }
+   - error: { "tenseId": "...", "type": "error", "segments": [{"text":"..."},{"text":"...","opt":"A"},{"text":"...","opt":"B"},{"text":"...","opt":"C"},{"text":"...","opt":"D"}], "wrongOpt": "A", "correction": "... → ...", "fullSentence": "...", "explain": "..." }`
+  };
+
+  function stripCodeFences(raw) {
+    let s = String(raw || "").trim();
+    const fenced = s.match(/```(?:json|csv|txt|tsv)?\s*([\s\S]*?)```/i);
+    if (fenced && fenced[1]) return fenced[1].trim();
+    return s;
+  }
+
+  function renderQuizPromptBox(mode = "convert") {
+    const pre = $("quiz-prompt-text");
+    if (!pre) return;
+    document.querySelectorAll("#quiz-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.qprompt === mode);
+    });
+    pre.textContent = mode === "generate" ? AI_PROMPTS.quiz_generate : AI_PROMPTS.quiz_convert;
+  }
+
+  function renderGrammarPromptBox(mode = "convert") {
+    const pre = $("grammar-prompt-text");
+    if (!pre) return;
+    document.querySelectorAll("#grammar-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gprompt === mode);
+    });
+    pre.textContent = mode === "generate" ? AI_PROMPTS.grammar_generate : AI_PROMPTS.grammar_convert;
+  }
+
+  function openQuizPasteAiModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    openModal({
+      title: "📥 Dán đề trắc nghiệm CSV từ AI",
+      bodyHtml: `
+        <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;">
+          Sao chép nguyên khung kết quả CSV từ ChatGPT / Gemini (dạng <code>Question,Answer,A,B,C,D</code>) rồi dán vào bên dưới:
+        </p>
+        <div class="field-group" style="margin-bottom:10px;">
+          <label for="ai-quiz-deck-name">Tên bộ đề</label>
+          <input id="ai-quiz-deck-name" type="text" class="text-input" value="de_ai_${today}.csv" />
+        </div>
+        <textarea id="ai-quiz-csv-input" class="ai-paste-textarea" placeholder="Question,Answer,A,B,C,D&#10;&quot;She ___ to school every day.&quot;,B,go,goes,going,went"></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            📂 Hoặc chọn file .csv / .txt
+            <input id="ai-quiz-file-opt" type="file" accept=".csv,.txt,.tsv" class="hidden" />
+          </label>
+          <span style="font-size:0.78rem;color:var(--text-muted);">Hỗ trợ dán cả dấu \`\`\`csv ... \`\`\`</span>
+        </div>`,
+      actions: [
+        {
+          label: "📥 Nhập đề trắc nghiệm",
+          cls: "btn-primary",
+          close: false,
+          onClick: () => {
+            const raw = $("ai-quiz-csv-input") ? $("ai-quiz-csv-input").value : "";
+            const cleaned = stripCodeFences(raw);
+            const rows = global.LexParsers.parseDelimitedText(cleaned);
+            const items = global.LexParsers.rowsToQuizObjects(rows);
+            if (!items.length) {
+              showToast("Không đọc được câu hỏi hợp lệ! Kiểm tra header Question,Answer,A,B,C,D.", "warning");
+              return;
+            }
+            let deckName = ($("ai-quiz-deck-name") && $("ai-quiz-deck-name").value.trim()) || `de_ai_${today}.csv`;
+            if (!/\.(csv|txt|tsv)$/i.test(deckName)) deckName += ".csv";
+            const state = global.LexStorage.getState();
+            if (!state.quiz_decks) state.quiz_decks = {};
+            state.quiz_decks[deckName] = {
+              name: deckName,
+              items,
+              selected: true,
+              sourceName: deckName,
+              sourceLastModified: Date.now()
+            };
+            global.LexStorage.saveState(true);
+            renderQuizDeckList();
+            rebuildCombinedQuizPool();
+            closeModal();
+            showToast(`Đã nạp ${items.length} câu trắc nghiệm vào "${deckName}"!`, "success");
+          }
+        },
+        { label: "Hủy", cls: "btn-outline" }
+      ]
+    });
+    setTimeout(() => {
+      const f = $("ai-quiz-file-opt");
+      if (f) {
+        f.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if ($("ai-quiz-csv-input")) $("ai-quiz-csv-input").value = await file.text();
+          if ($("ai-quiz-deck-name")) $("ai-quiz-deck-name").value = file.name;
+        };
+      }
+      $("ai-quiz-csv-input")?.focus();
+    }, 10);
+  }
+
+  function parseAiGrammarPayload(rawText) {
+    const validTenseIds = new Set((global.LexGrammarData ? global.LexGrammarData.TENSES : []).map((t) => t.id));
+    const cleaned = stripCodeFences(rawText);
+    if (!cleaned) return [];
+
+    const stamp = Date.now();
+    // 1) Try JSON array (extract [...] even if surrounded by brief prose)
+    const firstBracket = cleaned.indexOf("[");
+    const lastBracket = cleaned.lastIndexOf("]");
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      try {
+        const parsed = JSON.parse(cleaned.slice(firstBracket, lastBracket + 1));
+        if (Array.isArray(parsed)) {
+          const out = [];
+          parsed.forEach((item, idx) => {
+            if (!item || typeof item !== "object") return;
+            const tenseId = validTenseIds.has(item.tenseId) ? item.tenseId : "present_simple";
+            const type = ["identify", "mcq", "fill", "error"].includes(item.type) ? item.type : "mcq";
+            const explain = String(item.explain || "Kiểm tra dấu hiệu nhận biết và công thức của thì tương ứng.");
+            const fullSentence = String(item.fullSentence || "");
+            const id = `ai_${stamp}_${idx}`;
+
+            if (type === "identify" || type === "mcq") {
+              const choices = Array.isArray(item.choices) ? item.choices.map((c) => String(c)) : [];
+              let answerIndex = typeof item.answerIndex === "number" ? item.answerIndex : -1;
+              if (answerIndex < 0 && typeof item.answer === "string") {
+                answerIndex = "ABCD".indexOf(item.answer.trim().toUpperCase());
+              }
+              if (item.prompt && choices.length >= 2 && answerIndex >= 0 && answerIndex < choices.length) {
+                out.push({ id, tenseId, type, prompt: String(item.prompt), choices, answerIndex, fullSentence, explain, source: "ai" });
+              }
+            } else if (type === "fill") {
+              const answers = Array.isArray(item.answers)
+                ? item.answers.map((a) => String(a).trim()).filter(Boolean)
+                : (item.answer ? [String(item.answer).trim()] : []);
+              if (item.prompt && answers.length) {
+                out.push({ id, tenseId, type: "fill", prompt: String(item.prompt), answers, fullSentence, explain, source: "ai" });
+              }
+            } else if (type === "error") {
+              const segments = Array.isArray(item.segments) ? item.segments : [];
+              const wrongOpt = String(item.wrongOpt || "").trim().toUpperCase();
+              if (segments.length && ["A", "B", "C", "D"].includes(wrongOpt)) {
+                out.push({
+                  id,
+                  tenseId,
+                  type: "error",
+                  segments: segments.map((seg) => (seg && seg.opt ? { text: String(seg.text || ""), opt: String(seg.opt).toUpperCase() } : { text: String((seg && seg.text) || "") })),
+                  wrongOpt,
+                  correction: String(item.correction || ""),
+                  fullSentence,
+                  explain,
+                  source: "ai"
+                });
+              }
+            }
+          });
+          if (out.length) return out;
+        }
+      } catch (_) {}
+    }
+
+    // 2) Fallback: CSV (Question,Answer,A,B,C,D -> mcq exercises)
+    const rows = global.LexParsers.parseDelimitedText(cleaned);
+    const quizItems = global.LexParsers.rowsToQuizObjects(rows);
+    return quizItems.map((q, idx) => {
+      const answerIndex = Math.max(0, "ABCD".indexOf((q.answer || "A").trim().toUpperCase()));
+      return {
+        id: `ai_csv_${stamp}_${idx}`,
+        tenseId: "present_simple",
+        type: "mcq",
+        prompt: q.question,
+        choices: [q.A, q.B, q.C, q.D].filter((x) => x !== undefined && x !== ""),
+        answerIndex,
+        fullSentence: "",
+        explain: "Câu hỏi nhập từ CSV do AI tạo (bạn có thể kiểm tra lại quy tắc thì tương ứng).",
+        source: "ai"
+      };
+    }).filter((e) => e.prompt && e.choices.length >= 2 && e.answerIndex < e.choices.length);
+  }
+
+  function openGrammarImportAiModal() {
+    openModal({
+      title: "📥 Nạp bài tập 12 thì từ AI (JSON hoặc CSV)",
+      bodyHtml: `
+        <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;">
+          Dán kết quả mảng <strong>JSON</strong> (đủ 4 dạng <code>identify / mcq / fill / error</code>) hoặc <strong>CSV</strong> (<code>Question,Answer,A,B,C,D</code>) từ ChatGPT / Gemini:
+        </p>
+        <textarea id="ai-grammar-input" class="ai-paste-textarea" placeholder='[{"tenseId":"past_simple","type":"fill","prompt":"She ___ (go) home yesterday.","answers":["went"],"fullSentence":"She went home yesterday.","explain":"Dấu hiệu yesterday → V2."}]'></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            📂 Hoặc chọn file .json / .csv
+            <input id="ai-grammar-file-opt" type="file" accept=".json,.csv,.txt,.tsv" class="hidden" />
+          </label>
+          <span style="font-size:0.78rem;color:var(--text-muted);">Lưu cùng file Log Sao lưu (.json)</span>
+        </div>`,
+      actions: [
+        {
+          label: "📥 Thêm vào ngân hàng bài tập",
+          cls: "btn-primary",
+          close: false,
+          onClick: () => {
+            const raw = $("ai-grammar-input") ? $("ai-grammar-input").value : "";
+            const added = parseAiGrammarPayload(raw);
+            if (!added.length) {
+              showToast("Không đọc được bài tập hợp lệ! Hãy kiểm tra định dạng JSON hoặc CSV theo Prompt mẫu.", "warning");
+              return;
+            }
+            const gp = getGrammarProgress();
+            gp.custom_exercises.push(...added);
+            global.LexStorage.saveState(true);
+            renderGrammarSetup();
+            closeModal();
+            showToast(`Đã thêm ${added.length} câu bài tập 12 thì từ AI!`, "success");
+          }
+        },
+        { label: "Hủy", cls: "btn-outline" }
+      ]
+    });
+    setTimeout(() => {
+      const f = $("ai-grammar-file-opt");
+      if (f) {
+        f.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if ($("ai-grammar-input")) $("ai-grammar-input").value = await file.text();
+        };
+      }
+      $("ai-grammar-input")?.focus();
+    }, 10);
+  }
+
+  function getGrammarProgress() {
+    const state = global.LexStorage.getState();
+    if (!state.grammar_progress) {
+      state.grammar_progress = { mastered: {}, tense_stats: {}, mistakes: [], custom_exercises: [] };
+    }
+    if (!state.grammar_progress.mastered) state.grammar_progress.mastered = {};
+    if (!state.grammar_progress.tense_stats) state.grammar_progress.tense_stats = {};
+    if (!Array.isArray(state.grammar_progress.mistakes)) state.grammar_progress.mistakes = [];
+    if (!Array.isArray(state.grammar_progress.custom_exercises)) state.grammar_progress.custom_exercises = [];
+    return state.grammar_progress;
+  }
+
+  function getAllGrammarExercises() {
+    const builtIn = (global.LexGrammarData && global.LexGrammarData.EXERCISES) || [];
+    const custom = getGrammarProgress().custom_exercises || [];
+    return [...builtIn, ...custom];
+  }
+
+  function updateGrammarMasteryPill() {
+    const gp = getGrammarProgress();
+    const total = (global.LexGrammarData && global.LexGrammarData.TENSES.length) || 12;
+    const count = Object.values(gp.mastered).filter(Boolean).length;
+    if ($("grammar-mastery-pill")) {
+      $("grammar-mastery-pill").textContent = `Đã nắm: ${count}/${total} thì`;
+    }
+  }
+
+  function switchGrammarSubView(view) {
+    grammarSubView = view;
+    document.querySelectorAll("#grammar-subnav .grammar-sub-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gview === view);
+    });
+    ["overview", "detail", "practice", "irregular"].forEach((v) => {
+      const el = $(`grammar-view-${v}`);
+      if (el) el.classList.toggle("hidden", v !== view);
+    });
+    if (view === "overview") {
+      renderGrammarMatrix();
+      renderFormulaBuilder();
+    } else if (view === "detail") {
+      renderGrammarDetailControls();
+      renderTenseDetail(grammarSelectedTenseId);
+    } else if (view === "practice") {
+      if (!grammarSession) {
+        $("grammar-setup-area")?.classList.remove("hidden");
+        $("grammar-play-area")?.classList.add("hidden");
+        $("grammar-completion-area")?.classList.add("hidden");
+      }
+      renderGrammarSetup();
+    } else if (view === "irregular") {
+      renderIrregularTable($("grammar-irr-search") ? $("grammar-irr-search").value : "");
+    }
+  }
+
+  function renderGrammarTab() {
+    if (!global.LexGrammarData) return;
+    updateGrammarMasteryPill();
+    switchGrammarSubView(grammarSubView);
+  }
+
+  function renderGrammarMatrix() {
+    const wrap = $("grammar-matrix-wrap");
+    if (!wrap || !global.LexGrammarData) return;
+    const { GROUPS, ASPECTS, getTenseByGroupAspect } = global.LexGrammarData;
+    const gp = getGrammarProgress();
+
+    let html = `<div class="grammar-matrix">`;
+    html += `<div class="grammar-matrix-corner">Thời \\ Thể</div>`;
+    for (const asp of ASPECTS) {
+      html += `<div class="grammar-matrix-colhead">${escapeHtml(asp.label)}<small>${escapeHtml(asp.en)}</small></div>`;
+    }
+
+    for (const grp of GROUPS) {
+      html += `<div class="grammar-matrix-rowhead">${escapeHtml(grp.label)}<small>${escapeHtml(grp.en)}</small></div>`;
+      for (const asp of ASPECTS) {
+        const t = getTenseByGroupAspect(grp.id, asp.id);
+        const isMastered = Boolean(gp.mastered[t.id]);
+        const st = gp.tense_stats[t.id] || { correct: 0, wrong: 0 };
+        const totalAns = st.correct + st.wrong;
+        const acc = totalAns ? Math.round((st.correct * 100) / totalAns) : null;
+        const metaRight = isMastered
+          ? `<span class="grammar-badge-mastered">✅ Đã nắm</span>`
+          : acc !== null
+            ? `<span>${acc}% đúng</span>`
+            : `<span>Chưa ôn</span>`;
+        html += `
+          <button type="button" class="grammar-matrix-cell${isMastered ? " is-mastered" : ""}" data-tense-id="${escapeHtml(t.id)}">
+            <div>
+              <div class="grammar-cell-title">${t.order}. ${escapeHtml(t.nameVi)}</div>
+              <div class="grammar-cell-en">${escapeHtml(t.nameEn)}</div>
+            </div>
+            <div class="grammar-cell-formula">${escapeHtml(t.shortFormula)}</div>
+            <div class="grammar-cell-meta">
+              <span>${totalAns ? `${totalAns} lượt` : "Xem →"}</span>
+              ${metaRight}
+            </div>
+          </button>`;
+      }
+    }
+    html += `</div>`;
+    wrap.innerHTML = html;
+
+    wrap.querySelectorAll(".grammar-matrix-cell").forEach((btn) => {
+      btn.onclick = () => {
+        grammarSelectedTenseId = btn.dataset.tenseId;
+        switchGrammarSubView("detail");
+      };
+    });
+  }
+
+  function renderFormulaBuilder() {
+    if (!global.LexGrammarData) return;
+    const { GROUPS, ASPECTS, getTenseByGroupAspect } = global.LexGrammarData;
+    const gWrap = $("builder-group-btns");
+    const aWrap = $("builder-aspect-btns");
+    const out = $("grammar-builder-result");
+    if (!gWrap || !aWrap || !out) return;
+
+    gWrap.innerHTML = GROUPS.map((g) =>
+      `<button type="button" class="grammar-chip-btn${grammarBuilderGroup === g.id ? " active" : ""}" data-bgroup="${g.id}">${escapeHtml(g.label)} (${escapeHtml(g.en)})</button>`
+    ).join("");
+    aWrap.innerHTML = ASPECTS.map((a) =>
+      `<button type="button" class="grammar-chip-btn${grammarBuilderAspect === a.id ? " active" : ""}" data-baspect="${a.id}">${escapeHtml(a.label)}</button>`
+    ).join("");
+
+    gWrap.querySelectorAll(".grammar-chip-btn").forEach((b) => {
+      b.onclick = () => {
+        grammarBuilderGroup = b.dataset.bgroup;
+        renderFormulaBuilder();
+      };
+    });
+    aWrap.querySelectorAll(".grammar-chip-btn").forEach((b) => {
+      b.onclick = () => {
+        grammarBuilderAspect = b.dataset.baspect;
+        renderFormulaBuilder();
+      };
+    });
+
+    const t = getTenseByGroupAspect(grammarBuilderGroup, grammarBuilderAspect);
+    const stepsHtml = t.buildSteps
+      .map((st) => `
+        <div class="grammar-step-card">
+          <div class="grammar-step-tag">${escapeHtml(st.tag)}</div>
+          <div class="grammar-step-piece">${escapeHtml(st.piece)}</div>
+          <div class="grammar-step-explain">${escapeHtml(st.explain)}</div>
+        </div>`)
+      .join("");
+
+    out.innerHTML = `
+      <div class="grammar-builder-steps">${stepsHtml}</div>
+      <div class="grammar-final-formula">
+        <span><strong>${escapeHtml(t.nameVi)}</strong> (${escapeHtml(t.nameEn)})</span>
+        <code>${escapeHtml(t.shortFormula)}</code>
+      </div>`;
+
+    const openBtn = $("btn-builder-open-detail");
+    if (openBtn) {
+      openBtn.onclick = () => {
+        grammarSelectedTenseId = t.id;
+        switchGrammarSubView("detail");
+      };
+    }
+  }
+
+  function buildTimelineSvg(tenseId) {
+    const lineColor = "rgba(148,163,184,0.65)";
+    const accent = "var(--primary, #3b82f6)";
+    const green = "var(--green, #22c55e)";
+    const amber = "var(--amber, #f59e0b)";
+
+    let shape = "";
+    switch (tenseId) {
+      case "present_simple":
+        shape = [90, 130, 180, 230, 270].map((x) => `<circle cx="${x}" cy="34" r="5" fill="${accent}" />`).join("")
+          + `<text x="180" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Lặp lại / sự thật hiển nhiên</text>`;
+        break;
+      case "present_continuous":
+        shape = `<line x1="138" y1="34" x2="222" y2="34" stroke="${accent}" stroke-width="5" stroke-linecap="round" />`
+          + `<circle cx="180" cy="34" r="6" fill="${green}" />`
+          + `<text x="180" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Đang diễn ra quanh mốc NOW</text>`;
+        break;
+      case "present_perfect":
+        shape = `<circle cx="95" cy="34" r="5" fill="${accent}" />`
+          + `<line x1="100" y1="34" x2="174" y2="34" stroke="${accent}" stroke-width="3.5" stroke-dasharray="5,3" />`
+          + `<circle cx="180" cy="34" r="6" fill="${green}" />`
+          + `<text x="137" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Quá khứ → kết quả ở hiện tại</text>`;
+        break;
+      case "present_perfect_continuous":
+        shape = `<path d="M 88 34 Q 100 26 112 34 T 136 34 T 160 34 T 180 34" fill="none" stroke="${accent}" stroke-width="3.5" />`
+          + `<polygon points="186,34 176,28 176,40" fill="${green}" />`
+          + `<text x="137" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Liên tục từ quá khứ tới NOW</text>`;
+        break;
+      case "past_simple":
+        shape = `<circle cx="96" cy="34" r="7" fill="${accent}" />`
+          + `<text x="96" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Đã kết thúc (✗)</text>`;
+        break;
+      case "past_continuous":
+        shape = `<line x1="56" y1="34" x2="136" y2="34" stroke="${accent}" stroke-width="5" stroke-linecap="round" />`
+          + `<line x1="96" y1="20" x2="96" y2="48" stroke="${amber}" stroke-width="2.5" />`
+          + `<text x="96" y="15" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Đang xảy ra (bị xen vào)</text>`;
+        break;
+      case "past_perfect":
+        shape = `<circle cx="62" cy="34" r="6.5" fill="${green}" />`
+          + `<circle cx="122" cy="34" r="5" fill="${accent}" />`
+          + `<text x="62" y="18" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.9">1. Trước (had V3)</text>`
+          + `<text x="122" y="18" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.8">2. Sau (V2)</text>`;
+        break;
+      case "past_perfect_continuous":
+        shape = `<path d="M 42 34 Q 54 26 66 34 T 90 34 T 114 34" fill="none" stroke="${accent}" stroke-width="3.5" />`
+          + `<circle cx="122" cy="34" r="5.5" fill="${amber}" />`
+          + `<text x="86" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Liên tục trước mốc quá khứ</text>`;
+        break;
+      case "future_simple":
+        shape = `<circle cx="268" cy="34" r="7" fill="${accent}" />`
+          + `<text x="268" y="18" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Sẽ xảy ra (will V)</text>`;
+        break;
+      case "future_continuous":
+        shape = `<line x1="228" y1="34" x2="308" y2="34" stroke="${accent}" stroke-width="5" stroke-linecap="round" />`
+          + `<line x1="268" y1="20" x2="268" y2="48" stroke="${amber}" stroke-width="2.5" />`
+          + `<text x="268" y="15" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.8">Sẽ đang diễn ra tại mốc</text>`;
+        break;
+      case "future_perfect":
+        shape = `<line x1="186" y1="34" x2="260" y2="34" stroke="${accent}" stroke-width="3" stroke-dasharray="5,3" />`
+          + `<circle cx="242" cy="34" r="6" fill="${green}" />`
+          + `<line x1="274" y1="20" x2="274" y2="48" stroke="${amber}" stroke-width="2.5" />`
+          + `<text x="255" y="15" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.8">Xong trước mốc tương lai</text>`;
+        break;
+      case "future_perfect_continuous":
+        shape = `<path d="M 188 34 Q 202 26 216 34 T 244 34 T 272 34" fill="none" stroke="${accent}" stroke-width="3.5" />`
+          + `<line x1="278" y1="20" x2="278" y2="48" stroke="${amber}" stroke-width="2.5" />`
+          + `<text x="242" y="15" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.8">Liên tục tính tới mốc tương lai</text>`;
+        break;
+    }
+
+    return `
+      <svg class="grammar-timeline-svg" viewBox="0 0 360 72" role="img" aria-label="Trục thời gian minh họa thì">
+        <line x1="20" y1="34" x2="340" y2="34" stroke="${lineColor}" stroke-width="2" />
+        <polygon points="344,34 334,29 334,39" fill="${lineColor}" />
+        <line x1="180" y1="24" x2="180" y2="44" stroke="currentColor" stroke-width="2" opacity="0.65" />
+        ${shape}
+        <text x="58" y="61" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.65">Quá khứ</text>
+        <text x="180" y="61" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">Hiện tại (NOW)</text>
+        <text x="302" y="61" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.65">Tương lai</text>
+      </svg>`;
+  }
+
+  function renderGrammarDetailControls() {
+    if (!global.LexGrammarData) return;
+    const { GROUPS, TENSES } = global.LexGrammarData;
+    const gp = getGrammarProgress();
+    const gWrap = $("grammar-group-filters");
+    const pWrap = $("grammar-tense-pills");
+    if (!gWrap || !pWrap) return;
+
+    const filterItems = [{ id: "all", label: "Tất cả (12)" }, ...GROUPS.map((g) => ({ id: g.id, label: `${g.label} (4)` }))];
+    gWrap.innerHTML = filterItems.map((it) =>
+      `<button type="button" class="grammar-chip-btn${grammarGroupFilter === it.id ? " active" : ""}" data-gfilter="${it.id}">${escapeHtml(it.label)}</button>`
+    ).join("");
+    gWrap.querySelectorAll(".grammar-chip-btn").forEach((b) => {
+      b.onclick = () => {
+        grammarGroupFilter = b.dataset.gfilter;
+        const visible = TENSES.filter((t) => grammarGroupFilter === "all" || t.group === grammarGroupFilter);
+        if (!visible.some((t) => t.id === grammarSelectedTenseId) && visible.length) {
+          grammarSelectedTenseId = visible[0].id;
+        }
+        renderGrammarDetailControls();
+        renderTenseDetail(grammarSelectedTenseId);
+      };
+    });
+
+    const filtered = TENSES.filter((t) => grammarGroupFilter === "all" || t.group === grammarGroupFilter);
+    pWrap.innerHTML = filtered.map((t) => {
+      const m = Boolean(gp.mastered[t.id]);
+      return `<button type="button" class="grammar-tense-pill${t.id === grammarSelectedTenseId ? " active" : ""}${m ? " is-mastered" : ""}" data-tense-id="${t.id}">${m ? "✅ " : ""}${t.order}. ${escapeHtml(t.nameVi)}</button>`;
+    }).join("");
+    pWrap.querySelectorAll(".grammar-tense-pill").forEach((b) => {
+      b.onclick = () => {
+        grammarSelectedTenseId = b.dataset.tenseId;
+        renderGrammarDetailControls();
+        renderTenseDetail(grammarSelectedTenseId);
+      };
+    });
+  }
+
+  function renderFormulaBlockHtml(f, label) {
+    const row = (typeLabel, formula, ex, vi) => `
+      <tr>
+        <td style="font-weight:700;white-space:nowrap;">${typeLabel}</td>
+        <td>
+          <span class="grammar-formula-code">${escapeHtml(formula)}</span>
+          <div class="grammar-ex-line">
+            <span>${escapeHtml(ex)}</span>
+            <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(ex)}">🔊</button>
+          </div>
+          <div class="grammar-ex-vi">${escapeHtml(vi)}</div>
+        </td>
+      </tr>`;
+    return `
+      ${label ? `<div style="font-size:0.84rem;font-weight:700;color:var(--accent-text);margin:10px 0 6px;">${escapeHtml(label)}</div>` : ""}
+      <table class="grammar-formula-table">
+        <thead><tr><th style="width:128px;">Loại câu</th><th>Công thức &amp; Ví dụ</th></tr></thead>
+        <tbody>
+          ${row("(+) Khẳng định", f.pos, f.exPos, f.exPosVi)}
+          ${row("(-) Phủ định", f.neg, f.exNeg, f.exNegVi)}
+          ${row("(?) Nghi vấn", f.ques, f.exQues, f.exQuesVi)}
+        </tbody>
+      </table>`;
+  }
+
+  function renderTenseDetail(tenseId) {
+    const card = $("grammar-detail-card");
+    if (!card || !global.LexGrammarData) return;
+    const t = global.LexGrammarData.getTenseById(tenseId);
+    const gp = getGrammarProgress();
+    const isMastered = Boolean(gp.mastered[t.id]);
+
+    const formulasHtml = t.hasToBeSplit
+      ? renderFormulaBlockHtml(t.formulas.verb, "Đối với động từ thường")
+        + renderFormulaBlockHtml(t.formulas.tobe, 'Đối với động từ "to be"')
+      : renderFormulaBlockHtml(t.formulas, "");
+
+    const usagesHtml = t.usages.map((u) => `
+      <div class="grammar-usage-item">
+        <div style="font-size:0.88rem;font-weight:600;margin-bottom:3px;">• ${escapeHtml(u.desc)}</div>
+        <div class="grammar-ex-line">
+          <span>${escapeHtml(u.ex)}</span>
+          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(u.ex)}">🔊</button>
+        </div>
+        <div class="grammar-ex-vi">${escapeHtml(u.vi)}</div>
+      </div>`).join("");
+
+    const signalsHtml = t.signals.map((sig) => `<span class="grammar-signal-chip">${escapeHtml(sig)}</span>`).join("");
+
+    card.innerHTML = `
+      <div class="grammar-detail-head">
+        <div>
+          <h2 style="font-size:1.3rem;margin-bottom:3px;">${t.order}. ${escapeHtml(t.nameVi)}</h2>
+          <div style="font-size:0.9rem;color:var(--text-muted);font-weight:600;">${escapeHtml(t.nameEn)}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btn-tense-master" class="btn ${isMastered ? "btn-success" : "btn-outline"} btn-sm">
+            ${isMastered ? "✅ Đã nắm vững" : "☐ Đánh dấu đã nắm"}
+          </button>
+          <button type="button" id="btn-tense-practice" class="btn btn-primary btn-sm">⚡ Luyện nhanh thì này</button>
+        </div>
+      </div>
+      <div class="grammar-timeline-wrap">${buildTimelineSvg(t.id)}</div>
+      <p style="font-size:0.94rem;line-height:1.55;margin-bottom:6px;">${escapeHtml(t.summary)}</p>
+      <div class="grammar-section-title">📐 Công thức (+ / - / ?)</div>
+      ${formulasHtml}
+      <div class="grammar-section-title">💡 Cách dùng chính</div>
+      <div class="grammar-usage-list">${usagesHtml}</div>
+      <div class="grammar-section-title">🔍 Dấu hiệu nhận biết</div>
+      <div class="grammar-signal-wrap">${signalsHtml}</div>
+      <div class="grammar-note-box"><strong>⚠️ Lưu ý dễ nhầm:</strong> ${escapeHtml(t.note)}</div>`;
+
+    card.querySelectorAll(".grammar-mini-speak").forEach((b) => {
+      b.onclick = () => speakEnglish(b.dataset.speak);
+    });
+    if ($("btn-tense-master")) {
+      $("btn-tense-master").onclick = () => {
+        const prog = getGrammarProgress();
+        if (prog.mastered[t.id]) delete prog.mastered[t.id];
+        else prog.mastered[t.id] = true;
+        global.LexStorage.saveState(true);
+        updateGrammarMasteryPill();
+        renderGrammarDetailControls();
+        renderTenseDetail(t.id);
+        showToast(prog.mastered[t.id] ? `Đã đánh dấu nắm vững "${t.nameVi}"!` : `Đã bỏ đánh dấu "${t.nameVi}".`, "success");
+      };
+    }
+    if ($("btn-tense-practice")) {
+      $("btn-tense-practice").onclick = () => {
+        switchGrammarSubView("practice");
+        if ($("grammar-scope-select")) $("grammar-scope-select").value = t.id;
+        startGrammarPractice({ scope: t.id, type: "mixed", count: 10 });
+      };
+    }
+  }
+
+  function getFilteredGrammarExercises(scope, type) {
+    const all = getAllGrammarExercises();
+    const gp = getGrammarProgress();
+    const mistakeSet = new Set(gp.mistakes);
+
+    return all.filter((ex) => {
+      if (type !== "mixed" && ex.type !== type) return false;
+      if (scope === "all") return true;
+      if (scope === "custom") return ex.source === "ai";
+      if (scope === "mistakes") return mistakeSet.has(ex.id);
+      if (scope.startsWith("group:")) {
+        const g = scope.slice(6);
+        const t = global.LexGrammarData.getTenseById(ex.tenseId);
+        return t && t.group === g;
+      }
+      return ex.tenseId === scope;
+    });
+  }
+
+  function renderGrammarSetup() {
+    if (!global.LexGrammarData) return;
+    const gp = getGrammarProgress();
+    const customCount = gp.custom_exercises.length;
+    const scopeSel = $("grammar-scope-select");
+    if (scopeSel && !scopeSel.options.length) {
+      const opts = [
+        `<option value="all">🌐 Tất cả 12 thì</option>`,
+        `<option value="custom">✨ Chỉ đề tự thêm từ AI (${customCount} câu)</option>`,
+        `<option value="group:present">🟢 Nhóm Hiện tại (4 thì)</option>`,
+        `<option value="group:past">🟠 Nhóm Quá khứ (4 thì)</option>`,
+        `<option value="group:future">🔵 Nhóm Tương lai (4 thì)</option>`,
+        `<option value="mistakes">⚠️ Chỉ câu làm sai</option>`,
+        ...global.LexGrammarData.TENSES.map((t) => `<option value="${t.id}">${t.order}. ${escapeHtml(t.nameVi)} (${escapeHtml(t.nameEn)})</option>`)
+      ];
+      scopeSel.innerHTML = opts.join("");
+    } else if (scopeSel) {
+      const customOpt = scopeSel.querySelector('option[value="custom"]');
+      if (customOpt) customOpt.textContent = `✨ Chỉ đề tự thêm từ AI (${customCount} câu)`;
+    }
+    const clearAiBtn = $("btn-grammar-clear-ai");
+    if (clearAiBtn) {
+      clearAiBtn.classList.toggle("hidden", customCount === 0);
+      clearAiBtn.textContent = `🗑️ Xóa đề AI (${customCount})`;
+    }
+    const mistakeBtn = $("btn-grammar-mistakes");
+    if (mistakeBtn) {
+      mistakeBtn.textContent = `⚠️ Ôn câu sai (${gp.mistakes.length})`;
+      mistakeBtn.disabled = gp.mistakes.length === 0;
+    }
+    const scope = (scopeSel && scopeSel.value) || "all";
+    const type = ($("grammar-type-select") && $("grammar-type-select").value) || "mixed";
+    const pool = getFilteredGrammarExercises(scope, type);
+    if ($("grammar-pool-info")) {
+      $("grammar-pool-info").textContent = `Có sẵn ${pool.length} câu phù hợp bộ lọc${customCount ? ` (gồm ${customCount} câu từ AI)` : ""}.`;
+    }
+    if ($("btn-grammar-start")) {
+      $("btn-grammar-start").disabled = pool.length === 0;
+    }
+  }
+
+  function expandGrammarContractions(s) {
+    let out = String(s || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
+    out = out.replace(/[.,!?]+$/g, "").trim();
+    out = out
+      .replace(/\bwon't\b/g, "will not")
+      .replace(/\bcan't\b/g, "cannot")
+      .replace(/\bshan't\b/g, "shall not")
+      .replace(/\bdoesn't\b/g, "does not")
+      .replace(/\bdon't\b/g, "do not")
+      .replace(/\bdidn't\b/g, "did not")
+      .replace(/\bisn't\b/g, "is not")
+      .replace(/\baren't\b/g, "are not")
+      .replace(/\bwasn't\b/g, "was not")
+      .replace(/\bweren't\b/g, "were not")
+      .replace(/\bhaven't\b/g, "have not")
+      .replace(/\bhasn't\b/g, "has not")
+      .replace(/\bhadn't\b/g, "had not")
+      .replace(/\b'm\b/g, "am")
+      .replace(/^'m\b/g, "am")
+      .replace(/\b're\b/g, "are")
+      .replace(/^'re\b/g, "are")
+      .replace(/\b've\b/g, "have")
+      .replace(/^'ve\b/g, "have")
+      .replace(/\b'll\b/g, "will")
+      .replace(/^'ll\b/g, "will")
+      .replace(/\b's\b/g, "has")
+      .replace(/^'s\b/g, "has");
+    return out.replace(/\s+/g, " ").trim();
+  }
+
+  function checkFillAnswer(userInput, acceptedAnswers) {
+    const rawUser = String(userInput || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").replace(/[.,!?]+$/g, "").trim();
+    if (!rawUser) return false;
+    const expUser = expandGrammarContractions(rawUser);
+    return (acceptedAnswers || []).some((ans) => {
+      const rawAns = String(ans || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
+      return rawUser === rawAns || expUser === expandGrammarContractions(rawAns);
+    });
+  }
+
+  function startGrammarPractice({ scope = "all", type = "mixed", count = 10 } = {}) {
+    const pool = getFilteredGrammarExercises(scope, type);
+    if (!pool.length) {
+      showToast("Chưa có câu hỏi phù hợp với bộ lọc này.", "warning");
+      return;
+    }
+    const queue = shuffleArray(pool).slice(0, Math.min(count, pool.length));
+    grammarSession = {
+      scope,
+      type,
+      queue,
+      idx: 0,
+      correct: 0,
+      wrong: 0,
+      answered: false,
+      waitingNext: false,
+      tenseResults: {}
+    };
+    $("grammar-setup-area")?.classList.add("hidden");
+    $("grammar-completion-area")?.classList.add("hidden");
+    $("grammar-play-area")?.classList.remove("hidden");
+    renderGrammarQuestion();
+  }
+
+  function recordGrammarAnswer(ex, isCorrect) {
+    const gp = getGrammarProgress();
+    if (!gp.tense_stats[ex.tenseId]) gp.tense_stats[ex.tenseId] = { correct: 0, wrong: 0 };
+    if (isCorrect) {
+      gp.tense_stats[ex.tenseId].correct++;
+      grammarSession.correct++;
+      gp.mistakes = gp.mistakes.filter((id) => id !== ex.id);
+    } else {
+      gp.tense_stats[ex.tenseId].wrong++;
+      grammarSession.wrong++;
+      if (!gp.mistakes.includes(ex.id)) gp.mistakes.push(ex.id);
+    }
+    if (!grammarSession.tenseResults[ex.tenseId]) grammarSession.tenseResults[ex.tenseId] = { correct: 0, wrong: 0 };
+    grammarSession.tenseResults[ex.tenseId][isCorrect ? "correct" : "wrong"]++;
+    playSfx(isCorrect ? "correct" : "wrong");
+    global.LexStorage.saveState(true);
+    updateGrammarMasteryPill();
+  }
+
+  function showGrammarExplanation(ex, isCorrect, extraCorrectText = "") {
+    const fb = $("grammar-feedback-line");
+    const box = $("grammar-explain-box");
+    const nextBtn = $("btn-grammar-next");
+    const t = global.LexGrammarData.getTenseById(ex.tenseId);
+
+    if (fb) {
+      fb.textContent = isCorrect
+        ? "✅ Chính xác!"
+        : `❌ Chưa đúng${extraCorrectText ? ` — Đáp án: ${extraCorrectText}` : ""}`;
+      fb.style.color = isCorrect ? "var(--green-text)" : "var(--red-text)";
+    }
+    if (box) {
+      const speakSentence = ex.fullSentence || (ex.type === "identify" ? ex.prompt : "");
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <strong>📘 ${escapeHtml(t.nameVi)} (${escapeHtml(t.nameEn)})</strong>
+          ${speakSentence ? `<button type="button" class="grammar-mini-speak" id="btn-gr-speak-full">🔊 Nghe câu chuẩn [R]</button>` : ""}
+        </div>
+        ${ex.correction ? `<div style="margin-bottom:4px;font-weight:700;color:var(--green-text);">Sửa: ${escapeHtml(ex.correction)}</div>` : ""}
+        ${ex.fullSentence ? `<div style="margin-bottom:4px;font-style:italic;color:var(--text);">"${escapeHtml(ex.fullSentence)}"</div>` : ""}
+        <div style="color:var(--text-muted);">${escapeHtml(ex.explain)}</div>`;
+      box.classList.remove("hidden");
+      if ($("btn-gr-speak-full")) {
+        $("btn-gr-speak-full").onclick = () => speakEnglish(speakSentence);
+      }
+    }
+    if (nextBtn) {
+      nextBtn.textContent = grammarSession.idx + 1 >= grammarSession.queue.length
+        ? "Xem kết quả (Enter) →"
+        : "Câu tiếp theo (Enter) →";
+      nextBtn.classList.remove("hidden");
+    }
+    if ($("grammar-score-label")) {
+      $("grammar-score-label").textContent = `✅ ${grammarSession.correct} · ❌ ${grammarSession.wrong}`;
+    }
+  }
+
+  function renderGrammarQuestion() {
+    if (!grammarSession || grammarSession.idx >= grammarSession.queue.length) {
+      finishGrammarPractice();
+      return;
+    }
+    const ex = grammarSession.queue[grammarSession.idx];
+    grammarSession.answered = false;
+    grammarSession.waitingNext = false;
+
+    const total = grammarSession.queue.length;
+    if ($("grammar-remain-label")) $("grammar-remain-label").textContent = `${grammarSession.idx + 1} / ${total}`;
+    if ($("grammar-score-label")) $("grammar-score-label").textContent = `✅ ${grammarSession.correct} · ❌ ${grammarSession.wrong}`;
+    if ($("grammar-progress-fill")) $("grammar-progress-fill").style.width = `${Math.round((grammarSession.idx / total) * 100)}%`;
+    if ($("grammar-feedback-line")) $("grammar-feedback-line").textContent = "";
+    if ($("grammar-explain-box")) $("grammar-explain-box").classList.add("hidden");
+    if ($("btn-grammar-next")) $("btn-grammar-next").classList.add("hidden");
+
+    const typeLabels = {
+      identify: { text: "1. Nhận diện thì của câu", cls: "rel-tag syn" },
+      mcq: { text: "2. Trắc nghiệm chia động từ", cls: "rel-tag syn" },
+      fill: { text: "3. Gõ chia động từ (Điền chỗ trống)", cls: "rel-tag ant" },
+      error: { text: "4. Tìm cụm từ bị sai ngữ pháp", cls: "rel-tag ant" }
+    };
+    const meta = typeLabels[ex.type] || typeLabels.identify;
+    const tag = $("grammar-type-tag");
+    if (tag) {
+      tag.textContent = meta.text;
+      tag.className = meta.cls;
+    }
+
+    const promptBox = $("grammar-prompt-box");
+    const ansArea = $("grammar-answer-area");
+    if (!promptBox || !ansArea) return;
+    ansArea.innerHTML = "";
+
+    if (ex.type === "identify" || ex.type === "mcq") {
+      promptBox.textContent = ex.prompt;
+      const grid = document.createElement("div");
+      grid.className = "mc-grid";
+      ex.choices.forEach((choice, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mc-btn";
+        b.innerHTML = `<span class="mc-key">${idx + 1}</span><span>${escapeHtml(choice)}</span>`;
+        b.onclick = () => {
+          if (grammarSession.answered) return;
+          grammarSession.answered = true;
+          grammarSession.waitingNext = true;
+          const ok = idx === ex.answerIndex;
+          grid.querySelectorAll(".mc-btn").forEach((btn, bi) => {
+            btn.disabled = true;
+            if (bi === ex.answerIndex) btn.classList.add("correct");
+            else if (bi === idx && !ok) btn.classList.add("wrong");
+          });
+          recordGrammarAnswer(ex, ok);
+          showGrammarExplanation(ex, ok, ex.choices[ex.answerIndex]);
+        };
+        grid.appendChild(b);
+      });
+      ansArea.appendChild(grid);
+    } else if (ex.type === "fill") {
+      promptBox.textContent = ex.prompt;
+      const form = document.createElement("form");
+      form.className = "typing-box";
+      form.innerHTML = `
+        <input id="grammar-fill-input" type="text" class="typing-input" placeholder="Gõ động từ đã chia (vd: am doing, didn't go)..." autocomplete="off" spellcheck="false" />
+        <button type="submit" class="btn btn-primary">Kiểm tra (Enter)</button>`;
+      form.onsubmit = (ev) => {
+        ev.preventDefault();
+        if (grammarSession.answered) {
+          grammarSession.idx++;
+          renderGrammarQuestion();
+          return;
+        }
+        const inp = $("grammar-fill-input");
+        const val = inp ? inp.value.trim() : "";
+        if (!val) return;
+        grammarSession.answered = true;
+        grammarSession.waitingNext = true;
+        const ok = checkFillAnswer(val, ex.answers);
+        if (inp) {
+          inp.disabled = true;
+          inp.style.borderColor = ok ? "var(--green)" : "var(--red)";
+        }
+        recordGrammarAnswer(ex, ok);
+        showGrammarExplanation(ex, ok, ex.answers[0]);
+      };
+      ansArea.appendChild(form);
+      setTimeout(() => $("grammar-fill-input")?.focus(), 20);
+    } else if (ex.type === "error") {
+      promptBox.textContent = "Bấm vào cụm từ (A/B/C/D) bị sai thì hoặc sai ngữ pháp:";
+      const sentDiv = document.createElement("div");
+      sentDiv.className = "grammar-error-sentence";
+      ex.segments.forEach((seg) => {
+        if (!seg.opt) {
+          sentDiv.appendChild(document.createTextNode(seg.text));
+        } else {
+          const tok = document.createElement("button");
+          tok.type = "button";
+          tok.className = "grammar-err-token";
+          tok.dataset.opt = seg.opt;
+          tok.innerHTML = `<span>${escapeHtml(seg.text)}</span><sup>(${seg.opt})</sup>`;
+          tok.onclick = () => {
+            if (grammarSession.answered) return;
+            grammarSession.answered = true;
+            grammarSession.waitingNext = true;
+            const ok = seg.opt === ex.wrongOpt;
+            sentDiv.querySelectorAll(".grammar-err-token").forEach((b) => {
+              b.disabled = true;
+              if (b.dataset.opt === ex.wrongOpt) b.classList.add("correct");
+              else if (b.dataset.opt === seg.opt && !ok) b.classList.add("wrong");
+            });
+            recordGrammarAnswer(ex, ok);
+            showGrammarExplanation(ex, ok, `(${ex.wrongOpt}) ${ex.correction}`);
+          };
+          sentDiv.appendChild(tok);
+        }
+      });
+      ansArea.appendChild(sentDiv);
+    }
+  }
+
+  function finishGrammarPractice() {
+    if (!grammarSession) return;
+    const { correct, wrong, tenseResults } = grammarSession;
+    const total = correct + wrong;
+    const acc = total ? Math.round((correct * 100) / total) : 0;
+    const weakTenses = Object.entries(tenseResults)
+      .filter(([, st]) => st.wrong > 0)
+      .map(([tid, st]) => ({ tid, name: global.LexGrammarData.getTenseById(tid).nameVi, wrong: st.wrong }));
+
+    $("grammar-play-area")?.classList.add("hidden");
+    $("grammar-completion-area")?.classList.remove("hidden");
+    if ($("gr-comp-correct")) $("gr-comp-correct").textContent = `${correct}`;
+    if ($("gr-comp-wrong")) $("gr-comp-wrong").textContent = `${wrong}`;
+    if ($("gr-comp-acc")) $("gr-comp-acc").textContent = `${acc}%`;
+
+    const summaryLines = weakTenses.length
+      ? `Thì cần ôn lại thêm: ${weakTenses.map((w) => `${w.name} (${w.wrong} lỗi)`).join(", ")}.`
+      : "Tuyệt vời! Bạn đã trả lời đúng toàn bộ câu hỏi trong phiên này 🎉";
+    if ($("gr-comp-summary")) $("gr-comp-summary").textContent = summaryLines;
+
+    const actions = $("gr-comp-actions");
+    if (actions) {
+      actions.innerHTML = "";
+      const btnAgain = document.createElement("button");
+      btnAgain.className = "btn btn-primary";
+      btnAgain.textContent = "🔁 Luyện phiên mới";
+      btnAgain.onclick = () => {
+        const { scope, type, queue } = grammarSession;
+        startGrammarPractice({ scope, type, count: Math.max(queue.length, 5) });
+      };
+      actions.appendChild(btnAgain);
+
+      if (getGrammarProgress().mistakes.length > 0) {
+        const btnMist = document.createElement("button");
+        btnMist.className = "btn btn-amber";
+        btnMist.textContent = `⚠️ Ôn câu sai (${getGrammarProgress().mistakes.length})`;
+        btnMist.onclick = () => startGrammarPractice({ scope: "mistakes", type: "mixed", count: 20 });
+        actions.appendChild(btnMist);
+      }
+
+      const btnBack = document.createElement("button");
+      btnBack.className = "btn btn-outline";
+      btnBack.textContent = "↩️ Về tùy chọn";
+      btnBack.onclick = () => {
+        grammarSession = null;
+        $("grammar-completion-area")?.classList.add("hidden");
+        $("grammar-setup-area")?.classList.remove("hidden");
+        renderGrammarSetup();
+      };
+      actions.appendChild(btnBack);
+    }
+
+    // Record session log in stats (matching srs.js appendSessionLog schema)
+    const state = global.LexStorage.getState();
+    state.session_logs.unshift({
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      type: "grammar",
+      title: "Ngữ pháp 12 thì",
+      learned_new: 0,
+      correct,
+      wrong,
+      accuracy: acc,
+      words: weakTenses.map((w) => w.name).slice(0, 4)
+    });
+    global.LexStorage.saveState(true);
+    grammarSession = null;
+  }
+
+  function renderIrregularTable(query = "") {
+    const tbody = $("grammar-irr-tbody");
+    const countEl = $("grammar-irr-count");
+    if (!tbody || !global.LexVerbs) return;
+    const onlyCommon = grammarIrrMode === "common";
+    const rows = global.LexVerbs.searchIrregular(query, onlyCommon);
+    const totalInMode = onlyCommon && global.LexVerbs.getCommonCount
+      ? global.LexVerbs.getCommonCount()
+      : global.LexVerbs.getAll().length;
+    document.querySelectorAll("#grammar-irr-filter-row .grammar-chip-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.irrMode === grammarIrrMode);
+    });
+    if (countEl) {
+      countEl.textContent = `${rows.length} / ${totalInMode} động từ${onlyCommon ? " phổ biến" : ""}`;
+    }
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Không tìm thấy động từ phù hợp "${escapeHtml(query)}".</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map((v) => `
+      <tr>
+        <td><strong>${escapeHtml(v.v1)}</strong></td>
+        <td>${escapeHtml(v.v2)}</td>
+        <td>${escapeHtml(v.v3)}</td>
+        <td>${escapeHtml(v.ving)}</td>
+        <td>${escapeHtml(v.vi)}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="grammar-mini-speak" data-speak="${escapeHtml(`${v.v1}, ${v.v2.split('/')[0].trim()}, ${v.v3.split('/')[0].trim()}`)}" title="Đọc V1-V2-V3">🔊</button>
+          <button type="button" class="grammar-mini-speak" data-dict="${escapeHtml(v.v1)}" title="Tra chi tiết">📖</button>
+        </td>
+      </tr>`).join("");
+    tbody.querySelectorAll("[data-speak]").forEach((b) => {
+      b.onclick = () => speakEnglish(b.dataset.speak);
+    });
+    tbody.querySelectorAll("[data-dict]").forEach((b) => {
+      b.onclick = () => openDictionaryModal(b.dataset.dict);
+    });
+  }
+
   // ── Stats & Study Log Tab ─────────────────────────────────
   function renderStatsTab() {
     const state = global.LexStorage.getState();
@@ -3876,6 +5147,87 @@
       };
     }
     if ($("btn-dict-open")) $("btn-dict-open").onclick = () => openDictionaryModal(getCurrentStudyWord());
+
+    // 12 Tenses Grammar tab listeners
+    document.querySelectorAll("#grammar-subnav .grammar-sub-btn").forEach((b) => {
+      b.onclick = () => switchGrammarSubView(b.dataset.gview);
+    });
+    if ($("btn-grammar-quick-practice")) {
+      $("btn-grammar-quick-practice").onclick = () => {
+        switchGrammarSubView("practice");
+        startGrammarPractice({ scope: "all", type: "mixed", count: 10 });
+      };
+    }
+    if ($("grammar-scope-select")) $("grammar-scope-select").onchange = renderGrammarSetup;
+    if ($("grammar-type-select")) $("grammar-type-select").onchange = renderGrammarSetup;
+    if ($("btn-grammar-start")) {
+      $("btn-grammar-start").onclick = () => {
+        const scope = ($("grammar-scope-select") && $("grammar-scope-select").value) || "all";
+        const type = ($("grammar-type-select") && $("grammar-type-select").value) || "mixed";
+        const count = Number(($("grammar-count-select") && $("grammar-count-select").value) || 10);
+        startGrammarPractice({ scope, type, count });
+      };
+    }
+    if ($("btn-grammar-mistakes")) {
+      $("btn-grammar-mistakes").onclick = () => startGrammarPractice({ scope: "mistakes", type: "mixed", count: 20 });
+    }
+    if ($("btn-grammar-stop")) {
+      $("btn-grammar-stop").onclick = () => {
+        grammarSession = null;
+        $("grammar-play-area")?.classList.add("hidden");
+        $("grammar-setup-area")?.classList.remove("hidden");
+        renderGrammarSetup();
+      };
+    }
+    if ($("btn-grammar-next")) {
+      $("btn-grammar-next").onclick = () => {
+        if (!grammarSession) return;
+        grammarSession.idx++;
+        renderGrammarQuestion();
+      };
+    }
+    if ($("grammar-irr-search")) {
+      $("grammar-irr-search").oninput = (e) => renderIrregularTable(e.target.value);
+    }
+    document.querySelectorAll("#grammar-irr-filter-row .grammar-chip-btn").forEach((b) => {
+      b.onclick = () => {
+        grammarIrrMode = b.dataset.irrMode || "all";
+        renderIrregularTable($("grammar-irr-search") ? $("grammar-irr-search").value : "");
+      };
+    });
+
+    // AI prompt tabs, copy buttons & direct import modals (Quiz + 12 Tenses)
+    renderQuizPromptBox("convert");
+    renderGrammarPromptBox("convert");
+    document.querySelectorAll("#quiz-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.onclick = () => renderQuizPromptBox(b.dataset.qprompt);
+    });
+    document.querySelectorAll("#grammar-prompt-tabs .grammar-chip-btn").forEach((b) => {
+      b.onclick = () => renderGrammarPromptBox(b.dataset.gprompt);
+    });
+    if ($("btn-quiz-copy-prompt")) {
+      $("btn-quiz-copy-prompt").onclick = () => copyTextToClipboard($("quiz-prompt-text")?.textContent || "", "Prompt Trắc nghiệm");
+    }
+    if ($("btn-grammar-copy-prompt")) {
+      $("btn-grammar-copy-prompt").onclick = () => copyTextToClipboard($("grammar-prompt-text")?.textContent || "", "Prompt 12 Thì");
+    }
+    if ($("btn-quiz-paste-ai")) $("btn-quiz-paste-ai").onclick = openQuizPasteAiModal;
+    if ($("btn-grammar-paste-ai")) $("btn-grammar-paste-ai").onclick = openGrammarImportAiModal;
+    if ($("btn-grammar-open-import")) $("btn-grammar-open-import").onclick = openGrammarImportAiModal;
+    if ($("btn-grammar-clear-ai")) {
+      $("btn-grammar-clear-ai").onclick = () => {
+        const gp = getGrammarProgress();
+        if (!gp.custom_exercises.length) return;
+        const customIds = new Set(gp.custom_exercises.map((x) => x.id));
+        gp.custom_exercises = [];
+        gp.mistakes = gp.mistakes.filter((id) => !customIds.has(id));
+        global.LexStorage.saveState(true);
+        if ($("grammar-scope-select")?.value === "custom") $("grammar-scope-select").value = "all";
+        renderGrammarSetup();
+        showToast("Đã xóa toàn bộ đề AI tự thêm.", "info");
+      };
+    }
+
     $("btn-personalize").onclick = openPersonalizeModal;
     $("btn-donate-footer").onclick = openDonateModal;
     $("input-log-file").onchange = (e) => {
@@ -4327,6 +5679,44 @@
       if (!isInput && (e.key === "t" || e.key === "T")) {
         e.preventDefault();
         openDictionaryModal(getCurrentStudyWord());
+        return;
+      }
+
+      // Shortcuts for 12 English Tenses Practice
+      if (activeTab === "grammar" && grammarSession && !$("grammar-play-area").classList.contains("hidden")) {
+        const curEx = grammarSession.queue[grammarSession.idx];
+        if ((e.key === " " || e.code === "Space" || e.key === "Enter") && grammarSession.waitingNext) {
+          e.preventDefault();
+          grammarSession.idx++;
+          renderGrammarQuestion();
+          return;
+        }
+        if (!isInput && !grammarSession.answered && curEx) {
+          const mapKeys = { "1": 0, "2": 1, "3": 2, "4": 3, "a": 0, "b": 1, "c": 2, "d": 3 };
+          const idx = mapKeys[String(e.key).toLowerCase()];
+          if (idx !== undefined) {
+            if (curEx.type === "identify" || curEx.type === "mcq") {
+              const btns = $("grammar-answer-area").querySelectorAll(".mc-btn");
+              if (btns[idx]) {
+                e.preventDefault();
+                btns[idx].click();
+                return;
+              }
+            } else if (curEx.type === "error") {
+              const toks = $("grammar-answer-area").querySelectorAll(".grammar-err-token");
+              if (toks[idx]) {
+                e.preventDefault();
+                toks[idx].click();
+                return;
+              }
+            }
+          }
+        }
+        if (!isInput && grammarSession.answered && (e.key === "r" || e.key === "R") && curEx) {
+          const s = curEx.fullSentence || (curEx.type === "identify" ? curEx.prompt : "");
+          if (s) speakEnglish(s);
+          return;
+        }
         return;
       }
 

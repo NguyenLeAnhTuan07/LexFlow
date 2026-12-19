@@ -24,6 +24,7 @@
         <button class="nav-tab active" data-tab="learn">📚 Từ vựng</button>
         <button class="nav-tab" data-tab="quiz">📝 Trắc nghiệm</button>
         <button id="nav-tab-relations" class="nav-tab" data-tab="relations">🔗 Đồng / Trái nghĩa</button>
+        <button id="nav-tab-grammar" class="nav-tab" data-tab="grammar">📐 12 Thì</button>
         <button class="nav-tab" data-tab="stats">📊 Thống kê</button>
       </nav>
 
@@ -331,6 +332,21 @@
           <button id="btn-quiz-mistakes" class="btn btn-outline" disabled>⚠️ Câu sai (0)</button>
         </div>
 
+        <details id="quiz-ai-prompt-details" class="ai-prompt-box">
+          <summary>🤖 Tạo / Chuyển đề từ Word, PDF bằng AI (ChatGPT, Gemini)</summary>
+          <div class="ai-prompt-body">
+            <div id="quiz-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
+              <button type="button" class="grammar-chip-btn active" data-qprompt="convert">📄 Chuyển đề Word / PDF → CSV</button>
+              <button type="button" class="grammar-chip-btn" data-qprompt="generate">✨ Nhờ AI nghĩ đề mới</button>
+            </div>
+            <pre id="quiz-prompt-text" class="ai-prompt-pre"></pre>
+            <div class="ai-prompt-actions">
+              <button id="btn-quiz-copy-prompt" type="button" class="btn btn-primary btn-sm">📋 Sao chép Prompt</button>
+              <button id="btn-quiz-paste-ai" type="button" class="btn btn-success btn-sm">📥 Dán CSV từ AI vào ngay</button>
+            </div>
+          </div>
+        </details>
+
         <div id="quiz-deck-list" class="quiz-deck-list hidden"></div>
 
         <div class="form-grid">
@@ -634,6 +650,193 @@
     </section>
 
     <!-- ══════════════════════════════════════════════════════ -->
+    <!-- TAB 3C: 12 ENGLISH TENSES GRAMMAR                     -->
+    <!-- ══════════════════════════════════════════════════════ -->
+    <section id="tab-grammar" class="tab-pane hidden">
+      <div class="deck-bar grammar-topbar">
+        <div id="grammar-subnav" class="grammar-subnav" role="tablist" aria-label="Chế độ ôn 12 thì">
+          <button type="button" class="grammar-sub-btn active" data-gview="overview">🗺️ Tổng quan &amp; Mẹo nhớ</button>
+          <button type="button" class="grammar-sub-btn" data-gview="detail">📖 Chi tiết 12 thì</button>
+          <button type="button" class="grammar-sub-btn" data-gview="practice">🎯 Luyện tập</button>
+          <button type="button" class="grammar-sub-btn" data-gview="irregular">📋 Bảng Bất quy tắc</button>
+        </div>
+        <div class="deck-actions">
+          <span id="grammar-mastery-pill" class="deck-stat-pill today">Đã nắm: 0/12 thì</span>
+          <button id="btn-grammar-quick-practice" type="button" class="btn btn-primary btn-sm">⚡ Luyện nhanh</button>
+        </div>
+      </div>
+
+      <!-- Sub-view 1: Overview Matrix & Formula Builder -->
+      <div id="grammar-view-overview">
+        <div class="card">
+          <div class="card-title">
+            <span>🗺️ Ma trận 12 thì trong tiếng Anh (3 Thời điểm × 4 Thể)</span>
+            <span style="font-size:0.82rem;color:var(--text-muted);font-weight:500;">Bấm vào bất kỳ ô nào để học chi tiết &amp; ví dụ</span>
+          </div>
+          <div id="grammar-matrix-wrap" class="grammar-matrix-wrap"></div>
+        </div>
+
+        <div id="grammar-builder-card" class="card">
+          <div class="card-title">
+            <span>🧩 Mẹo ghép công thức từ phải sang trái (Tương tác)</span>
+            <button id="btn-builder-open-detail" type="button" class="btn btn-outline btn-sm">📖 Xem chi tiết thì này</button>
+          </div>
+          <div class="grammar-builder-controls">
+            <div class="grammar-builder-group">
+              <span class="grammar-ctrl-label">Thời điểm:</span>
+              <div id="builder-group-btns" class="grammar-chip-group"></div>
+            </div>
+            <div class="grammar-builder-group">
+              <span class="grammar-ctrl-label">Thể:</span>
+              <div id="builder-aspect-btns" class="grammar-chip-group"></div>
+            </div>
+          </div>
+          <div id="grammar-builder-result" class="grammar-builder-result"></div>
+        </div>
+      </div>
+
+      <!-- Sub-view 2: Detail Card per Tense -->
+      <div id="grammar-view-detail" class="hidden">
+        <div class="card" style="padding:14px 16px;">
+          <div id="grammar-group-filters" class="grammar-chip-group" style="margin-bottom:10px;"></div>
+          <div id="grammar-tense-pills" class="grammar-pill-strip"></div>
+        </div>
+        <div id="grammar-detail-card" class="card"></div>
+      </div>
+
+      <!-- Sub-view 3: Interactive Practice (4 types) -->
+      <div id="grammar-view-practice" class="hidden">
+        <div id="grammar-setup-area" class="card">
+          <div class="card-title">
+            <span>🎯 Luyện tập phản xạ 12 thì</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-grammar-paste-ai" type="button" class="btn btn-primary btn-sm">📥 Nạp đề từ AI</button>
+              <button id="btn-grammar-clear-ai" type="button" class="btn btn-outline btn-sm hidden">🗑️ Xóa đề AI (0)</button>
+              <button id="btn-grammar-mistakes" type="button" class="btn btn-outline btn-sm" disabled>⚠️ Ôn câu sai (0)</button>
+            </div>
+          </div>
+          <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+            <div class="field-group">
+              <label for="grammar-scope-select">Phạm vi ôn tập</label>
+              <select id="grammar-scope-select" class="select-input"></select>
+            </div>
+            <div class="field-group">
+              <label for="grammar-type-select">Dạng bài tập</label>
+              <select id="grammar-type-select" class="select-input">
+                <option value="mixed">🎲 Trộn tất cả (4 dạng)</option>
+                <option value="identify">1. Nhận diện thì</option>
+                <option value="mcq">2. Trắc nghiệm chia động từ</option>
+                <option value="fill">3. Gõ chia động từ</option>
+                <option value="error">4. Tìm &amp; sửa lỗi sai</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="grammar-count-select">Số câu mỗi phiên</label>
+              <select id="grammar-count-select" class="select-input">
+                <option value="5">5 câu (Nhanh)</option>
+                <option value="10" selected>10 câu (Chuẩn)</option>
+                <option value="15">15 câu</option>
+                <option value="20">20 câu</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button id="btn-grammar-start" type="button" class="btn btn-success btn-lg">▶ Bắt đầu luyện tập</button>
+            <span id="grammar-pool-info" style="font-size:0.84rem;color:var(--text-muted);"></span>
+          </div>
+
+          <details id="grammar-ai-prompt-details" class="ai-prompt-box" style="margin-top:16px;">
+            <summary>🤖 Tạo / Chuyển đề 12 thì từ Word, PDF bằng AI (ChatGPT, Gemini)</summary>
+            <div class="ai-prompt-body">
+              <div id="grammar-prompt-tabs" class="grammar-chip-group" style="margin-bottom:8px;">
+                <button type="button" class="grammar-chip-btn active" data-gprompt="convert">📄 Chuyển đề Word / PDF → 12 thì</button>
+                <button type="button" class="grammar-chip-btn" data-gprompt="generate">✨ Nhờ AI nghĩ thêm đề 12 thì</button>
+              </div>
+              <pre id="grammar-prompt-text" class="ai-prompt-pre"></pre>
+              <div class="ai-prompt-actions">
+                <button id="btn-grammar-copy-prompt" type="button" class="btn btn-primary btn-sm">📋 Sao chép Prompt</button>
+                <button id="btn-grammar-open-import" type="button" class="btn btn-success btn-sm">📥 Dán kết quả JSON/CSV từ AI</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="grammar-play-area" class="study-panel hidden">
+          <div style="width:100%;max-width:720px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span id="grammar-remain-label" style="font-size:0.85rem;color:var(--text-muted);">1 / 10</span>
+            <span id="grammar-score-label" style="font-size:0.85rem;font-weight:700;">✅ 0 · ❌ 0</span>
+            <button id="btn-grammar-stop" type="button" class="btn btn-outline btn-sm">↩️ Dừng &amp; quay lại</button>
+          </div>
+          <div class="progress-track" style="max-width:720px;margin-bottom:14px;">
+            <div id="grammar-progress-fill" class="progress-fill"></div>
+          </div>
+          <span id="grammar-type-tag" class="rel-tag syn">1. Nhận diện thì</span>
+          <div id="grammar-prompt-box" class="grammar-prompt-box"></div>
+          <div id="grammar-answer-area" style="width:100%;max-width:720px;display:flex;flex-direction:column;align-items:center;"></div>
+          <div id="grammar-feedback-line" class="feedback-line"></div>
+          <div id="grammar-explain-box" class="grammar-explain-box hidden"></div>
+          <div class="card-action-row" style="margin-top:14px;">
+            <button id="btn-grammar-next" type="button" class="btn btn-primary btn-lg hidden">Câu tiếp theo (Enter) →</button>
+          </div>
+        </div>
+
+        <div id="grammar-completion-area" class="study-panel hidden">
+          <div class="completion-card">
+            <div class="direction-banner" style="margin-bottom:4px;">🎉 Hoàn thành phiên luyện 12 thì!</div>
+            <div class="completion-metrics">
+              <div class="metric-box">
+                <div id="gr-comp-correct" class="metric-val" style="color:#4ade80;">0</div>
+                <div class="metric-lbl">Đúng</div>
+              </div>
+              <div class="metric-box">
+                <div id="gr-comp-wrong" class="metric-val" style="color:#f87171;">0</div>
+                <div class="metric-lbl">Sai</div>
+              </div>
+              <div class="metric-box">
+                <div id="gr-comp-acc" class="metric-val" style="color:#60a5fa;">0%</div>
+                <div class="metric-lbl">Chính xác</div>
+              </div>
+            </div>
+            <p id="gr-comp-summary" style="color:var(--text-muted);font-size:0.9rem;white-space:pre-line;"></p>
+            <div id="gr-comp-actions" class="completion-actions"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view 4: Irregular Verbs Quick Table -->
+      <div id="grammar-view-irregular" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>📋 Bảng Động từ bất quy tắc (V1 · V2 · V3 · V-ing)</span>
+            <span id="grammar-irr-count" style="font-size:0.84rem;color:var(--text-muted);"></span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
+            <div id="grammar-irr-filter-row" class="grammar-chip-group">
+              <button type="button" class="grammar-chip-btn active" data-irr-mode="all">📚 Đầy đủ (700+)</button>
+              <button type="button" class="grammar-chip-btn" data-irr-mode="common">⭐ Phổ biến (~190)</button>
+            </div>
+            <input id="grammar-irr-search" type="text" class="text-input" style="flex:1;min-width:220px;" placeholder="🔍 Tìm theo V1, V2, V3, V-ing hoặc nghĩa tiếng Việt (vd: wrote, gone, đi)..." />
+          </div>
+          <div class="table-wrap" style="max-height:520px;overflow:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>V1 (Nguyên thể)</th>
+                  <th>V2 (Quá khứ)</th>
+                  <th>V3 (Phân từ 2)</th>
+                  <th>V-ing (Phân từ 1)</th>
+                  <th>Nghĩa tiếng Việt</th>
+                  <th style="width:92px;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="grammar-irr-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════ -->
     <!-- TAB 4: STATS & STUDY LOGS                             -->
     <!-- ══════════════════════════════════════════════════════ -->
     <section id="tab-stats" class="tab-pane hidden">
@@ -731,6 +934,8 @@
   <script src="js/parsers.js"></script>
   <script src="js/srs.js"></script>
   <script src="js/dictionary.js"></script>
+  <script src="js/irregular_verbs.js"></script>
+  <script src="js/grammar_data.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

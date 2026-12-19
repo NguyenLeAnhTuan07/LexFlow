@@ -6,9 +6,16 @@
   "use strict";
 
   const API_BASE = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+  const GTRANS_BASE = "https://translate.googleapis.com/translate_a/single";
+  const MYMEMORY_BASE = "https://api.mymemory.translated.net/get";
   const MAX_CACHE = 200;
   const _cache = new Map();
+  const _trCache = new Map();
   let _activeAudio = null;
+
+  function cleanTranslateQuery(raw) {
+    return String(raw || "").replace(/\s+/g, " ").trim();
+  }
 
   function cleanLookupQuery(raw) {
     let s = String(raw || "").trim();
@@ -19,8 +26,9 @@
     return s;
   }
 
-  function buildExternalLinks(word) {
+  function buildExternalLinks(word, sl = "en", tl = "vi") {
     const clean = cleanLookupQuery(word).toLowerCase();
+    const trText = cleanTranslateQuery(word);
     const slug = encodeURIComponent(clean.replace(/\s+/g, "-"));
     const query = encodeURIComponent(clean);
     return {
@@ -32,7 +40,10 @@
         : "https://www.oxfordlearnersdictionaries.com/",
       cambridgeSearchUrl: clean
         ? `https://dictionary.cambridge.org/search/english/direct/?q=${query}`
-        : "https://dictionary.cambridge.org/"
+        : "https://dictionary.cambridge.org/",
+      googleTranslateUrl: trText
+        ? `https://translate.google.com/?sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&text=${encodeURIComponent(trText)}&op=translate`
+        : `https://translate.google.com/?sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&op=translate`
     };
   }
 
@@ -208,10 +219,101 @@
     return playAudioUrl(match.audio);
   }
 
+  async function translateWithGoogle(rawText, sl = "en", tl = "vi") {
+    const clean = cleanTranslateQuery(rawText);
+    if (!clean) {
+      return { found: false, empty: true, text: "", translated: "", dictEntries: [], sl, tl };
+    }
+
+    const cacheKey = `${sl}:${tl}:${clean.toLowerCase()}`;
+    if (_trCache.has(cacheKey)) {
+      return _trCache.get(cacheKey);
+    }
+
+    const setCache = (val) => {
+      if (_trCache.size >= MAX_CACHE) _trCache.delete(_trCache.keys().next().value);
+      _trCache.set(cacheKey, val);
+      return val;
+    };
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
+
+    try {
+      const url = `${GTRANS_BASE}?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&q=${encodeURIComponent(clean)}`;
+      const resp = await global.fetch(url, { signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
+
+      if (resp.ok) {
+        const data = await resp.json();
+        const translated = Array.isArray(data && data[0])
+          ? data[0].map((seg) => (seg && seg[0] ? String(seg[0]) : "")).join("").trim()
+          : "";
+        const dictEntries = Array.isArray(data && data[1])
+          ? data[1]
+              .filter((row) => Array.isArray(row) && row[0] && Array.isArray(row[1]))
+              .map((row) => ({
+                pos: String(row[0]),
+                terms: row[1].map((t) => String(t)).slice(0, 6)
+              }))
+          : [];
+        if (translated) {
+          return setCache({
+            found: true,
+            provider: "Google Dịch",
+            text: clean,
+            translated,
+            dictEntries,
+            detectedLang: (data && data[2]) || sl,
+            sl,
+            tl
+          });
+        }
+      }
+    } catch (_) {
+      if (timer) clearTimeout(timer);
+    }
+
+    // Fallback: MyMemory API
+    try {
+      const mmUrl = `${MYMEMORY_BASE}?q=${encodeURIComponent(clean)}&langpair=${encodeURIComponent(sl)}|${encodeURIComponent(tl)}`;
+      const resp2 = await global.fetch(mmUrl);
+      if (resp2.ok) {
+        const data2 = await resp2.json();
+        const translated2 = data2 && data2.responseData && String(data2.responseData.translatedText || "").trim();
+        if (translated2) {
+          return setCache({
+            found: true,
+            provider: "MyMemory",
+            text: clean,
+            translated: translated2,
+            dictEntries: [],
+            detectedLang: sl,
+            sl,
+            tl
+          });
+        }
+      }
+    } catch (_) {}
+
+    return {
+      found: false,
+      offline: true,
+      text: clean,
+      translated: "",
+      dictEntries: [],
+      error: "Không kết nối được Google Dịch (kiểm tra mạng).",
+      sl,
+      tl
+    };
+  }
+
   global.LexDict = {
     cleanLookupQuery,
+    cleanTranslateQuery,
     buildExternalLinks,
     lookup,
+    translateWithGoogle,
     playAudioUrl,
     trySpeakWithDictAudio
   };

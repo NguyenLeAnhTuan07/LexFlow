@@ -58,6 +58,15 @@
     };
   }
 
+  function defaultGrammarProgress() {
+    return {
+      mastered: {},        // { [tenseId]: true }
+      tense_stats: {},     // { [tenseId]: { correct: 0, wrong: 0 } }
+      mistakes: [],        // [exerciseId, ...]
+      custom_exercises: [] // AI-imported / custom grammar exercises
+    };
+  }
+
   function defaultEmptyState() {
     return {
       version: 1,
@@ -84,6 +93,7 @@
       quiz_mistakes: [],
       synonym_mistakes: [],
       antonym_mistakes: [],
+      grammar_progress: defaultGrammarProgress(),
       stats: {},
       session_logs: [],
       settings: defaultSettings()
@@ -194,6 +204,12 @@
     s.quiz_mistakes = Array.isArray(s.quiz_mistakes) ? s.quiz_mistakes : [];
     s.synonym_mistakes = Array.isArray(s.synonym_mistakes) ? s.synonym_mistakes : [];
     s.antonym_mistakes = Array.isArray(s.antonym_mistakes) ? s.antonym_mistakes : [];
+    const gp = Object.assign(defaultGrammarProgress(), s.grammar_progress || {});
+    gp.mastered = gp.mastered && typeof gp.mastered === "object" ? gp.mastered : {};
+    gp.tense_stats = gp.tense_stats && typeof gp.tense_stats === "object" ? gp.tense_stats : {};
+    gp.mistakes = Array.isArray(gp.mistakes) ? gp.mistakes : [];
+    gp.custom_exercises = Array.isArray(gp.custom_exercises) ? gp.custom_exercises : [];
+    s.grammar_progress = gp;
     s.stats = s.stats || {};
     s.session_logs = Array.isArray(s.session_logs) ? s.session_logs : [];
     s.settings = Object.assign(defaultSettings(), s.settings || {});
