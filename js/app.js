@@ -884,6 +884,7 @@
 
     openModal({
       title: "📖 Tra từ điển & Google Dịch",
+      wide: true,
       bodyHtml: `
         <div class="dict-search-row">
           <button id="dict-dir-toggle" type="button" class="btn btn-outline btn-sm dict-dir-btn" title="Bấm để đổi chiều dịch Anh ⇄ Việt">🇬🇧 EN ➔ 🇻🇳 VI</button>
@@ -930,10 +931,13 @@
   }
 
   // ── Modals ────────────────────────────────────────────────
-  function openModal({ title, bodyHtml, actions = [] }) {
+  function openModal({ title, bodyHtml, actions = [], wide = false, inlineActions = false }) {
     $("modal-title").textContent = title;
     $("modal-body").innerHTML = bodyHtml;
+    const box = document.querySelector("#modal-backdrop .modal-box");
+    if (box) box.classList.toggle("modal-wide", !!wide);
     const footer = $("modal-actions");
+    footer.classList.toggle("inline-actions", !!inlineActions);
     footer.innerHTML = "";
     for (const act of actions) {
       const b = document.createElement("button");
@@ -950,6 +954,10 @@
 
   function closeModal() {
     $("modal-backdrop").classList.add("hidden");
+    const box = document.querySelector("#modal-backdrop .modal-box");
+    if (box) box.classList.remove("modal-wide");
+    const footer = $("modal-actions");
+    if (footer) footer.classList.remove("inline-actions");
   }
 
   function isModalOpen() {
@@ -2045,120 +2053,134 @@
     const accents = ["#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#a855f7", "#06b6d4"];
 
     openModal({
-      title: "🎨 Cá nhân hóa LexFlow",
+      title: "⚙️ Cài đặt & Cá nhân hóa",
+      wide: true,
+      inlineActions: true,
       bodyHtml: `
-        <div style="display:flex;flex-direction:column;gap:12px;max-height:66vh;overflow-y:auto;padding-right:4px;">
-          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+        <div class="modal-tabs" id="ps-modal-tabs" role="tablist">
+          <button type="button" class="modal-tab-btn active" data-pstab="appearance">🎨 Giao diện</button>
+          <button type="button" class="modal-tab-btn" data-pstab="profile">🖼️ Hình nền &amp; Hồ sơ</button>
+          <button type="button" class="modal-tab-btn" data-pstab="study">🎧 Học &amp; Âm thanh</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;max-height:58vh;overflow-y:auto;padding-right:4px;margin-top:4px;">
+          <!-- Tab 1: Giao diện -->
+          <div id="ps-pane-appearance" class="ps-tab-pane" style="display:flex;flex-direction:column;gap:12px;">
             <div class="field-group">
-              <label>Tên của bạn</label>
-              <input id="ps-name" type="text" class="text-input" value="${escapeHtml(s.userName || "")}" placeholder="vd: Tuấn" />
-            </div>
-            <div class="field-group">
-              <label>Châm ngôn động lực</label>
-              <input id="ps-motto" type="text" class="text-input" value="${escapeHtml(s.motto || "")}" placeholder="vd: 1% better every day" />
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label>Giao diện màu sắc (Theme)</label>
-            <div class="theme-swatches" id="ps-theme-grid">
-              ${themes.map((t) => `
-                <button type="button" class="theme-pill ${s.theme === t.id ? "active" : ""}" data-theme="${t.id}">
-                  <span class="swatch-dot" style="background:${t.dot}"></span><span>${t.name}</span>
-                </button>`).join("")}
-            </div>
-            <div id="ps-custom-theme-box" class="form-grid ${s.theme === "custom" ? "" : "hidden"}" style="grid-template-columns:repeat(3, 1fr);margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);">
-              <div class="field-group">
-                <label for="ps-custom-bg">Nền trang</label>
-                <input id="ps-custom-bg" type="color" value="${escapeHtml(s.customBg || "#111827")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+              <label>Giao diện màu sắc (Theme)</label>
+              <div class="theme-swatches" id="ps-theme-grid">
+                ${themes.map((t) => `
+                  <button type="button" class="theme-pill ${s.theme === t.id ? "active" : ""}" data-theme="${t.id}">
+                    <span class="swatch-dot" style="background:${t.dot}"></span><span>${t.name}</span>
+                  </button>`).join("")}
               </div>
-              <div class="field-group">
-                <label for="ps-custom-surface">Nền khung</label>
-                <input id="ps-custom-surface" type="color" value="${escapeHtml(s.customSurface || "#1f2937")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
-              </div>
-              <div class="field-group">
-                <label for="ps-custom-text">Màu chữ</label>
-                <input id="ps-custom-text" type="color" value="${escapeHtml(s.customText || "#f3f4f6")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+              <div id="ps-custom-theme-box" class="form-grid ${s.theme === "custom" ? "" : "hidden"}" style="grid-template-columns:repeat(3, 1fr);margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);">
+                <div class="field-group">
+                  <label for="ps-custom-bg">Nền trang</label>
+                  <input id="ps-custom-bg" type="color" value="${escapeHtml(s.customBg || "#111827")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+                </div>
+                <div class="field-group">
+                  <label for="ps-custom-surface">Nền khung</label>
+                  <input id="ps-custom-surface" type="color" value="${escapeHtml(s.customSurface || "#1f2937")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+                </div>
+                <div class="field-group">
+                  <label for="ps-custom-text">Màu chữ</label>
+                  <input id="ps-custom-text" type="color" value="${escapeHtml(s.customText || "#f3f4f6")}" style="width:100%;height:32px;border:none;background:none;cursor:pointer;" />
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="field-group">
-            <label>Màu nhấn (Accent)</label>
-            <div class="accent-row" id="ps-accent-row">
-              ${accents.map((c) => `
-                <button type="button" class="accent-dot ${s.accentColor === c ? "active" : ""}" data-accent="${c}" style="background:${c}"></button>`).join("")}
-              <input id="ps-accent-picker" type="color" value="${escapeHtml(s.accentColor || "#3b82f6")}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
-            </div>
-          </div>
-
-          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
             <div class="field-group">
-              <label>Kiểu nền khung (Surface)</label>
-              <select id="ps-surface-style" class="select-input">
-                <option value="glass" ${(s.surfaceStyle || "glass") === "glass" ? "selected" : ""}>✨ Kính mờ (Frosted Glass)</option>
-                <option value="solid" ${s.surfaceStyle === "solid" ? "selected" : ""}>⬛ Nền đặc (Solid)</option>
-              </select>
+              <label>Màu nhấn (Accent)</label>
+              <div class="accent-row" id="ps-accent-row">
+                ${accents.map((c) => `
+                  <button type="button" class="accent-dot ${s.accentColor === c ? "active" : ""}" data-accent="${c}" style="background:${c}"></button>`).join("")}
+                <input id="ps-accent-picker" type="color" value="${escapeHtml(s.accentColor || "#3b82f6")}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
+              </div>
             </div>
-            <div class="field-group">
-              <label>Độ mờ kính khung (<span id="ps-ui-blur-val">${Number(s.uiBlur ?? 16)}px</span>)</label>
-              <input id="ps-ui-blur" type="range" min="0" max="32" value="${Number(s.uiBlur ?? 16)}" ${s.surfaceStyle === "solid" ? "disabled" : ""} />
-            </div>
-          </div>
 
-          <div class="field-group">
-            <label>Ảnh nền cá nhân (Wallpaper)</label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <button type="button" id="ps-bg-pick" class="btn btn-outline btn-sm">🖼️ Chọn ảnh từ máy</button>
-              <button type="button" id="ps-bg-clear" class="btn btn-outline btn-sm">🗑️ Xóa ảnh nền</button>
-              <input id="ps-bg-file" type="file" accept="image/*" class="hidden" />
-            </div>
-            <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-top:6px;">
+            <div class="form-grid" style="grid-template-columns:1fr 1fr;">
               <div class="field-group">
-                <label>Độ tối phủ nền: <span id="ps-overlay-val">${Math.round((s.bgOverlay ?? 0.78) * 100)}%</span></label>
-                <input id="ps-overlay" type="range" min="30" max="95" value="${Math.round((s.bgOverlay ?? 0.78) * 100)}" />
+                <label>Kiểu nền khung (Surface)</label>
+                <select id="ps-surface-style" class="select-input">
+                  <option value="glass" ${(s.surfaceStyle || "glass") === "glass" ? "selected" : ""}>✨ Kính mờ (Frosted Glass)</option>
+                  <option value="solid" ${s.surfaceStyle === "solid" ? "selected" : ""}>⬛ Nền đặc (Solid)</option>
+                </select>
               </div>
               <div class="field-group">
-                <label>Độ mờ (Blur): <span id="ps-blur-val">${s.bgBlur ?? 4}px</span></label>
-                <input id="ps-blur" type="range" min="0" max="16" value="${s.bgBlur ?? 4}" />
+                <label>Độ mờ kính khung (<span id="ps-ui-blur-val">${Number(s.uiBlur ?? 16)}px</span>)</label>
+                <input id="ps-ui-blur" type="range" min="0" max="32" value="${Number(s.uiBlur ?? 16)}" ${s.surfaceStyle === "solid" ? "disabled" : ""} />
+              </div>
+            </div>
+
+            <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+              <div class="field-group">
+                <label>Phông chữ</label>
+                <select id="ps-font" class="select-input">
+                  <option value="sans" ${s.fontFamily === "sans" ? "selected" : ""}>Hiện đại (Sans-serif)</option>
+                  <option value="serif" ${s.fontFamily === "serif" ? "selected" : ""}>Sách / Học thuật (Serif)</option>
+                  <option value="mono" ${s.fontFamily === "mono" ? "selected" : ""}>Kỹ thuật (Monospace)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label>Cỡ chữ Flashcard &amp; Đáp án</label>
+                <select id="ps-scale" class="select-input">
+                  <option value="compact" ${s.cardScale === "compact" ? "selected" : ""}>Gọn (86%)</option>
+                  <option value="normal" ${s.cardScale === "normal" ? "selected" : ""}>Tiêu chuẩn (100%)</option>
+                  <option value="large" ${s.cardScale === "large" ? "selected" : ""}>Chữ lớn (122%)</option>
+                </select>
               </div>
             </div>
           </div>
 
-          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+          <!-- Tab 2: Hình nền & Hồ sơ -->
+          <div id="ps-pane-profile" class="ps-tab-pane hidden" style="display:flex;flex-direction:column;gap:12px;">
             <div class="field-group">
-              <label>Phông chữ</label>
-              <select id="ps-font" class="select-input">
-                <option value="sans" ${s.fontFamily === "sans" ? "selected" : ""}>Hiện đại (Sans-serif)</option>
-                <option value="serif" ${s.fontFamily === "serif" ? "selected" : ""}>Sách / Học thuật (Serif)</option>
-                <option value="mono" ${s.fontFamily === "mono" ? "selected" : ""}>Kỹ thuật (Monospace)</option>
-              </select>
+              <label>Ảnh nền cá nhân (Wallpaper)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="ps-bg-pick" class="btn btn-outline btn-sm">🖼️ Chọn ảnh từ máy</button>
+                <button type="button" id="ps-bg-clear" class="btn btn-outline btn-sm">🗑️ Xóa ảnh nền</button>
+                <input id="ps-bg-file" type="file" accept="image/*" class="hidden" />
+              </div>
+              <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-top:8px;">
+                <div class="field-group">
+                  <label>Độ tối phủ nền: <span id="ps-overlay-val">${Math.round((s.bgOverlay ?? 0.78) * 100)}%</span></label>
+                  <input id="ps-overlay" type="range" min="30" max="95" value="${Math.round((s.bgOverlay ?? 0.78) * 100)}" />
+                </div>
+                <div class="field-group">
+                  <label>Độ mờ (Blur): <span id="ps-blur-val">${s.bgBlur ?? 4}px</span></label>
+                  <input id="ps-blur" type="range" min="0" max="16" value="${s.bgBlur ?? 4}" />
+                </div>
+              </div>
             </div>
-            <div class="field-group">
-              <label>Cỡ chữ Flashcard &amp; Đáp án</label>
-              <select id="ps-scale" class="select-input">
-                <option value="compact" ${s.cardScale === "compact" ? "selected" : ""}>Gọn (86%)</option>
-                <option value="normal" ${s.cardScale === "normal" ? "selected" : ""}>Tiêu chuẩn (100%)</option>
-                <option value="large" ${s.cardScale === "large" ? "selected" : ""}>Chữ lớn (122%)</option>
-              </select>
+
+            <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+              <div class="field-group">
+                <label>Tên của bạn</label>
+                <input id="ps-name" type="text" class="text-input" value="${escapeHtml(s.userName || "")}" placeholder="vd: Tuấn" />
+              </div>
+              <div class="field-group">
+                <label>Châm ngôn động lực</label>
+                <input id="ps-motto" type="text" class="text-input" value="${escapeHtml(s.motto || "")}" placeholder="vd: 1% better every day" />
+              </div>
             </div>
           </div>
 
-          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
-            <div class="field-group">
-              <label>Giọng đọc phát âm</label>
-              <select id="ps-tts-lang" class="select-input">
-                <option value="en-US" ${s.ttsLang === "en-US" ? "selected" : ""}>🇺🇸 Tiếng Anh (US)</option>
-                <option value="en-GB" ${s.ttsLang === "en-GB" ? "selected" : ""}>🇬🇧 Tiếng Anh (UK)</option>
-              </select>
+          <!-- Tab 3: Học & Âm thanh -->
+          <div id="ps-pane-study" class="ps-tab-pane hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+              <div class="field-group">
+                <label>Giọng đọc phát âm</label>
+                <select id="ps-tts-lang" class="select-input">
+                  <option value="en-US" ${s.ttsLang === "en-US" ? "selected" : ""}>🇺🇸 Tiếng Anh (US)</option>
+                  <option value="en-GB" ${s.ttsLang === "en-GB" ? "selected" : ""}>🇬🇧 Tiếng Anh (UK)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label>Tốc độ đọc: <span id="ps-tts-rate-val">${s.ttsRate ?? 0.95}x</span></label>
+                <input id="ps-tts-rate" type="range" min="65" max="125" value="${Math.round((s.ttsRate ?? 0.95) * 100)}" />
+              </div>
             </div>
-            <div class="field-group">
-              <label>Tốc độ đọc: <span id="ps-tts-rate-val">${s.ttsRate ?? 0.95}x</span></label>
-              <input id="ps-tts-rate" type="range" min="65" max="125" value="${Math.round((s.ttsRate ?? 0.95) * 100)}" />
-            </div>
-          </div>
 
-          <div class="form-grid" style="grid-template-columns:1fr 1fr;">
             <div class="field-group">
               <label>Tốc độ chuyển câu sau khi trả lời</label>
               <select id="ps-autonext" class="select-input">
@@ -2168,14 +2190,15 @@
                 <option value="manual" ${s.autoNextSpeed === "manual" ? "selected" : ""}>✋ Thủ công (Tự bấm Enter/Space)</option>
               </select>
             </div>
-            <div class="field-group" style="justify-content:center;gap:8px;">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input id="ps-autospeak" type="checkbox" ${s.autoSpeak ? "checked" : ""} /> Tự phát âm khi lật thẻ / đúng
+
+            <div class="setup-config-box" style="display:flex;flex-direction:column;gap:10px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
+                <input id="ps-autospeak" type="checkbox" ${s.autoSpeak ? "checked" : ""} /> Tự phát âm khi lật thẻ / trả lời đúng
               </label>
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input id="ps-sfx" type="checkbox" ${s.soundFx ? "checked" : ""} /> Âm thanh phản hồi (Đúng/Sai)
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
+                <input id="ps-sfx" type="checkbox" ${s.soundFx ? "checked" : ""} /> Âm thanh phản hồi (Đúng / Sai)
               </label>
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
                 <input id="ps-skip-fc" type="checkbox" ${s.skipFlashcard ? "checked" : ""} /> Tự động bỏ qua Flashcard (vào thẳng Trắc nghiệm)
               </label>
             </div>
@@ -2212,6 +2235,18 @@
     });
 
     setTimeout(() => {
+      document.querySelectorAll("#ps-modal-tabs .modal-tab-btn").forEach((tb) => {
+        tb.onclick = () => {
+          const target = tb.dataset.pstab;
+          document.querySelectorAll("#ps-modal-tabs .modal-tab-btn").forEach((x) => {
+            x.classList.toggle("active", x.dataset.pstab === target);
+          });
+          document.querySelectorAll(".ps-tab-pane").forEach((p) => {
+            p.classList.toggle("hidden", p.id !== `ps-pane-${target}`);
+          });
+        };
+      });
+
       const updateLive = (patch) => {
         state.settings = Object.assign(getSettings(), patch);
         applyPersonalizationSettings();
@@ -5072,6 +5107,9 @@ QUY TẮC BẮT BUỘC:
     document.querySelectorAll(".popover-wrap > button[aria-expanded]").forEach((b) => {
       b.setAttribute("aria-expanded", "false");
     });
+    document.querySelectorAll(".deck-bar.popover-open, .app-header.popover-open").forEach((el) => {
+      el.classList.remove("popover-open");
+    });
   }
 
   function setupPopover(btnId, menuId) {
@@ -5085,6 +5123,8 @@ QUY TẮC BẮT BUỘC:
       if (willOpen) {
         menu.classList.remove("hidden");
         btn.setAttribute("aria-expanded", "true");
+        const host = btn.closest(".deck-bar, .app-header");
+        if (host) host.classList.add("popover-open");
       }
     };
     menu.addEventListener("click", (e) => {
@@ -5098,9 +5138,18 @@ QUY TẮC BẮT BUỘC:
   function wireEvents() {
     setupPopover("btn-log-menu", "log-menu-popover");
     setupPopover("btn-deck-more", "deck-more-popover");
+    setupPopover("btn-rel-more", "rel-more-popover");
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".popover-wrap")) closeAllPopovers();
     });
+
+    // Quiz timer input enable/disable sync
+    const qTimerChk = $("quiz-timer-check");
+    const qTimerSecs = $("quiz-timer-secs");
+    if (qTimerChk && qTimerSecs) {
+      qTimerSecs.disabled = !qTimerChk.checked;
+      qTimerChk.onchange = () => { qTimerSecs.disabled = !qTimerChk.checked; };
+    }
 
     // First-time onboarding strip
     const guideStrip = $("onboarding-strip");
