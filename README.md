@@ -42,6 +42,8 @@ cd LexFlow_Web_Clean
 * **Trên Web (khuyên dùng):** Truy cập trực tiếp bản đã deploy (Vercel / GitHub Pages).
 * **Mọi hệ điều hành (Offline):** Click đúp mở trực tiếp file **`index.html`** bằng trình duyệt (Firefox, Chrome, Edge, Brave, Safari...).
 
+* **Điện thoại / máy tính bảng:** mở bản web đã deploy rồi chọn **Thêm vào màn hình chính**. Sau lần mở đầu tiên, app chạy được khi mất mạng.
+
 > **Mẹo:** Bạn có thể **kéo & thả** trực tiếp file `.csv`, `.xlsx`, `.apkg` hoặc file sao lưu `lexflow_log_*.json` vào màn hình trình duyệt để nạp nhanh.
 
 ---
@@ -53,10 +55,18 @@ cd LexFlow_Web_Clean
 2. **Bước 2 — Trắc nghiệm (Anh ➔ Việt):** Chọn 1 trong 4 đáp án bằng chuột hoặc phím `1`–`4`.
 3. **Bước 3 — Gõ phản xạ (Việt ➔ Anh):** Tự gõ từ tiếng Anh tương ứng để rèn phản xạ ghi nhớ chủ động.
 
-### Hệ thống SRS độc lập từng từ (Item-Level SRS)
-* Chu trình 4 mốc: **30 phút ➔ 1 ngày ➔ 3 ngày ➔ 7 ngày**.
-* Mỗi từ/đợt giữ mốc hết hạn riêng, không bị reset đồng hồ chéo khi học thêm đợt mới.
-* Bấm **`✏️ Thêm / Tạo file từ`** ngay trong tab để tạo file mới, thêm/xóa từ trực tiếp và xuất `.csv`.
+### Lịch ôn FSRS-6
+* Mỗi từ có lịch riêng, tính theo **độ bền trí nhớ** và **độ khó** bằng thuật toán [FSRS-6](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6) (cùng họ thuật toán với Anki).
+* Từ mới đến hạn ôn lần đầu sau **30 phút**. Nhớ thì giãn dần từ vài ngày đến tối đa 1 năm; quên thì ôn lại sau **10 phút**.
+* App tự chấm: đúng ngay = *Nhớ*, cần gợi ý hoặc sửa lỗi gõ = *Khó*, sai hoặc mở quá nửa số chữ cái = *Quên*.
+* Bấm **`Ôn tập ➔ Ôn hôm nay`** để ôn các từ đến hạn, 20 từ mỗi lượt, từ dễ quên nhất trước.
+* Chỉnh **Mức nhớ mục tiêu** (80–95%) trong **Cài đặt giao diện & Học**.
+* Dữ liệu 4 mốc cũ (30 phút / 1 / 3 / 7 ngày) được tự động chuyển sang FSRS, kể cả khi nạp file Log cũ.
+
+### Nghe & gõ lại
+* **`Ôn tập ➔ Nghe & gõ lại`**: nghe phát âm rồi gõ từ. `Ctrl + Space` nghe lại, `Tab` gợi ý chữ cái. Bài này không ảnh hưởng lịch ôn.
+* **Giọng đọc:** âm thanh trong bộ Anki ➔ giọng Google Dịch (US/UK, cần mạng, từ/câu được gửi tới Google) ➔ giọng cài trong máy ➔ âm thanh từ điển.
+* File `.apkg` có sẵn âm thanh/ảnh của từ thì app dùng luôn. Media lưu trong trình duyệt, **không** nằm trong file Log `.json`; sang máy khác hãy mở lại file `.apkg`.
 
 > Bộ từ mẫu 3.000 từ IELTS được tích hợp sẵn ở trạng thái mới tinh (`0%`) và lưu bản mẫu tại [`samples/3000_vocabularies_for_IELTS.csv`](samples/3000_vocabularies_for_IELTS.csv).
 
@@ -73,7 +83,7 @@ cd LexFlow_Web_Clean
 
 ## 🔗 3. Tab Đồng / Trái nghĩa (SRS & Mistakes riêng)
 
-Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựng: có 4 chặng SRS riêng, Mistakes riêng, chọn mục tiêu số câu mỗi ngày riêng (`⚙️ N câu/ngày`) và **nhớ phiên đang học dở** (`⏯️ Tiếp tục học dở`).
+Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựng: có lịch ôn FSRS riêng, Mistakes riêng, chọn mục tiêu số câu mỗi ngày riêng (`⚙️ N câu/ngày`) và **nhớ phiên đang học dở** (`⏯️ Tiếp tục học dở`).
 
 ### Chế độ `🟢 Đồng nghĩa (Synonyms)`
 * **File đầu vào:** Mỗi dòng là một nhóm các từ đồng nghĩa (xem [`samples/sample_synonyms.csv`](samples/sample_synonyms.csv)).
@@ -108,11 +118,13 @@ Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựn
 ```text
 LexFlow_Web/
 ├── index.html                   # Giao diện chính (click đúp để mở)
+├── manifest.webmanifest, sw.js  # Cài như ứng dụng & mở offline (khi chạy qua http/https)
 ├── css/styles.css               # Giao diện đa theme, Flashcard 3D & Responsive
 ├── js/
+│   ├── fsrs.js                  # Thuật toán FSRS-6 + chuyển dữ liệu 4 mốc cũ
 │   ├── storage.js               # IndexedDB + Xuất/Nạp Log (.json)
 │   ├── parsers.js               # Đọc .csv, .xlsx/.xls, .apkg/.txt, đồng/trái nghĩa
-│   ├── srs.js                   # Thuật toán Item-Level SRS (Từ vựng + Đồng/Trái nghĩa)
+│   ├── srs.js                   # Lịch ôn, phiên học 3 bước, thống kê (Từ vựng + Đồng/Trái nghĩa)
 │   └── app.js                   # Điều khiển giao diện, phím tắt, âm thanh & cá nhân hóa
 ├── libs/                        # Thư viện JS chạy 100% offline (JSZip, fzstd, sql.js, SheetJS)
 ├── data/

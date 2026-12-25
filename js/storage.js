@@ -11,6 +11,7 @@
   const HANDLE_STORE_NAME = "file_handles";
   const AUTO_LOG_HANDLE_KEY = "auto_log:default";
   const STATE_KEY = "lexflow_state_v1";
+  const PRE_FSRS_BACKUP_KEY = "lexflow_state_pre_fsrs_backup";
   const UNSAVED_KEY = "lexflow_unsaved_meta_v1";
 
   let _dbPromise = null;
@@ -42,6 +43,7 @@
       soundFx: true,
       autoNextSpeed: "normal", // fast | normal | slow | manual
       skipFlashcard: false,
+      fsrsRetention: 0.9,      // tỉ lệ nhớ mục tiêu của FSRS (0.8 .. 0.95)
       userName: "",
       motto: ""
     };
@@ -106,13 +108,8 @@
       quiz_decks: {},
       synonym_decks: {},
       antonym_decks: {},
-      reviews: { "30min": [], "1day": [], "3day": [], "7day": [] },
-      review_meta: { items: {} },
-      rel_reviews: {
-        synonym: { "30min": [], "1day": [], "3day": [], "7day": [] },
-        antonym: { "30min": [], "1day": [], "3day": [], "7day": [] }
-      },
-      rel_review_meta: { items: {} },
+      srs_cards: {},
+      rel_cards: { synonym: {}, antonym: {} },
       rel_progress: {
         synonym: defaultRelProgress(),
         antonym: defaultRelProgress()
@@ -205,23 +202,6 @@
     s.quiz_decks = s.quiz_decks || {};
     s.synonym_decks = s.synonym_decks || {};
     s.antonym_decks = s.antonym_decks || {};
-    s.reviews = Object.assign({ "30min": [], "1day": [], "3day": [], "7day": [] }, s.reviews || {});
-    for (const st of ["30min", "1day", "3day", "7day"]) {
-      if (!Array.isArray(s.reviews[st])) s.reviews[st] = [];
-    }
-    s.review_meta = s.review_meta || { items: {} };
-    if (!s.review_meta.items) s.review_meta.items = {};
-
-    s.rel_reviews = s.rel_reviews || {};
-    for (const m of ["synonym", "antonym"]) {
-      s.rel_reviews[m] = Object.assign({ "30min": [], "1day": [], "3day": [], "7day": [] }, s.rel_reviews[m] || {});
-      for (const st of ["30min", "1day", "3day", "7day"]) {
-        if (!Array.isArray(s.rel_reviews[m][st])) s.rel_reviews[m][st] = [];
-      }
-    }
-    s.rel_review_meta = s.rel_review_meta || { items: {} };
-    if (!s.rel_review_meta.items) s.rel_review_meta.items = {};
-
     s.rel_progress = s.rel_progress || {};
     for (const m of ["synonym", "antonym"]) {
       s.rel_progress[m] = Object.assign(defaultRelProgress(), s.rel_progress[m] || {});
@@ -300,6 +280,7 @@
       toysPlayed: Math.max(0, Math.floor(Number(stRaw.toysPlayed) || 0))
     };
     s.pet = pet;
+    global.LexFSRS.migrateState(s);
     return s;
   }
 
@@ -334,8 +315,14 @@
         lastSavedAt: saved.exported_at || new Date().toISOString()
       });
     }
+    const needsUpgrade = Boolean(saved) && !saved.srs_version;
+    if (needsUpgrade && loadedFromIdb) {
+      // Giữ nguyên bản dữ liệu 4 mốc cũ trước khi chuyển sang FSRS
+      await idbSet(PRE_FSRS_BACKUP_KEY, cloneDeep(saved));
+    }
     _memoryState = normalizeState(saved);
     _initialized = true;
+    if (needsUpgrade) await idbSet(STATE_KEY, _memoryState);
     return { state: _memoryState, loadedFromIdb };
   }
 
@@ -346,10 +333,21 @@
     return _memoryState;
   }
 
-  async function saveState(markDirty = true) {
+  let _saveTimer = null;
+
+  // Ghi ngay phần đang chờ (gọi khi ẩn/đóng tab)
+  function flushState() {
+    if (!_saveTimer) return Promise.resolve();
+    clearTimeout(_saveTimer);
+    _saveTimer = null;
+    return idbSet(STATE_KEY, _memoryState);
+  }
+
+  // Một câu trả lời gọi saveState nhiều lần → gộp thành một lần ghi IndexedDB
+  function saveState(markDirty = true) {
     if (!_memoryState || !_initialized) return;
     _memoryState.exported_at = new Date().toISOString();
-    await idbSet(STATE_KEY, _memoryState);
+    if (!_saveTimer) _saveTimer = setTimeout(flushState, 0);
     if (markDirty) {
       const meta = getUnsavedMeta();
       meta.dirtyCount = (meta.dirtyCount || 0) + 1;
@@ -358,6 +356,61 @@
     if (typeof global.onLexFlowStorageChange === "function") {
       global.onLexFlowStorageChange(getUnsavedMeta(), Boolean(markDirty));
     }
+  }
+
+  global.addEventListener("pagehide", flushState);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushState();
+  });
+
+  // ── Âm thanh / ảnh từ Anki: CSDL riêng, không nằm trong file Log .json ──
+  const MEDIA_DB_NAME = "LexFlowMediaDB";
+  const MEDIA_STORE = "media";
+  let _mediaDbPromise = null;
+
+  function openMediaDB() {
+    if (!_mediaDbPromise) {
+      _mediaDbPromise = new Promise((resolve, reject) => {
+        const req = global.indexedDB.open(MEDIA_DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(MEDIA_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return _mediaDbPromise;
+  }
+
+  async function mediaTx(mode, run) {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, mode);
+      const req = run(tx.objectStore(MEDIA_STORE));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Không đủ dung lượng lưu trữ"));
+    });
+  }
+
+  const deckMediaRange = (deckId) => IDBKeyRange.bound(`${deckId}::`, `${deckId}::\uffff`);
+
+  function putMediaBatch(entries) {
+    return mediaTx("readwrite", (store) => {
+      for (const [key, blob] of entries) store.put(blob, key);
+    });
+  }
+
+  async function getMedia(key) {
+    try {
+      return (await mediaTx("readonly", (store) => store.get(key))) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function removeDeckMedia(deckId) {
+    try {
+      await mediaTx("readwrite", (store) => store.delete(deckMediaRange(deckId)));
+    } catch (_) {}
   }
 
   function serializeStateForExport() {
@@ -396,9 +449,11 @@
   }
 
   async function importLogObject(obj) {
-    if (!obj || typeof obj !== "object" || (!obj.decks && !obj.deck_progress && !obj.reviews)) {
+    if (!obj || typeof obj !== "object" || (!obj.decks && !obj.deck_progress && !obj.reviews && !obj.srs_cards)) {
       throw new Error("Tệp JSON không đúng định dạng Log của LexFlow!");
     }
+    clearTimeout(_saveTimer);
+    _saveTimer = null;
     _memoryState = normalizeState(obj);
     _initialized = true;
     await idbSet(STATE_KEY, _memoryState);
@@ -503,7 +558,7 @@
           reason: `File "${file.name || name}" không phải JSON hợp lệ.`
         };
       }
-      if (!obj || typeof obj !== "object" || (!obj.decks && !obj.deck_progress && !obj.reviews)) {
+      if (!obj || typeof obj !== "object" || (!obj.decks && !obj.deck_progress && !obj.reviews && !obj.srs_cards)) {
         return {
           status: "invalid",
           name: file.name || name,
@@ -640,6 +695,10 @@
     initState,
     getState,
     saveState,
+    flushState,
+    putMediaBatch,
+    getMedia,
+    removeDeckMedia,
     exportLogFile,
     importLogObject,
     resetToSeedState,

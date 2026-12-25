@@ -4676,3 +4676,50 @@ body.focus-mode .pet-context-menu {
   align-items: center;
   gap: 6px;
 }
+
+/* ── FSRS, Nghe & gõ lại, ảnh Anki ─────────────────────────── */
+.srs-menu-today {
+  font-weight: 700;
+}
+
+.srs-menu-range {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.feedback-line.near {
+  color: var(--amber-text);
+}
+
+.fc-image {
+  max-width: 60%;
+  max-height: 110px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.dictation-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--accent-text);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 2rem;
+  cursor: pointer;
+}
+
+.dictation-play:hover {
+  background: var(--surface-2);
+}
+
+@media (max-width: 620px) {
+  .srs-popover-menu {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 48px);
+  }
+}

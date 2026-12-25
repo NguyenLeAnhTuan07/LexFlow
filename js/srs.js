@@ -1,6 +1,6 @@
 /**
  * srs.js — Core LexFlow Algorithms (Ported 1:1 from newword_backend.py)
- * - Item-level Spaced Repetition System (30min -> 1day -> 3day -> 7day)
+ * - Item-level Spaced Repetition (FSRS-6, xem fsrs.js)
  * - Daily Pacing & Deck Progress Memory
  * - 3-Step Reflex Ladder (Flashcard -> Multiple Choice -> Typing English)
  * - Smart answer matching & session log recording
@@ -8,37 +8,30 @@
 (function (global) {
   "use strict";
 
-  const REVIEW_STAGES = ["30min", "1day", "3day", "7day"];
+  const FSRS = global.LexFSRS;
+  const { RATING } = FSRS;
 
+  // Nhóm hiển thị theo độ bền trí nhớ; "all" = mọi thẻ, dùng cho nút "Ôn hôm nay"
+  const REVIEW_STAGES = ["learning", "short", "medium", "long"];
   const STAGE_LABELS = {
-    "30min": "30 phút",
-    "1day": "1 ngày",
-    "3day": "3 ngày",
-    "7day": "7 ngày"
+    all: "Ôn hôm nay",
+    learning: "Đang học",
+    short: "Mới nhớ",
+    medium: "Nhớ khá",
+    long: "Nhớ lâu"
   };
-
-  const REVIEW_INTERVAL_MS = {
-    "30min": 30 * 60 * 1000,
-    "1day": 24 * 60 * 60 * 1000,
-    "3day": 3 * 24 * 60 * 60 * 1000,
-    "7day": 7 * 24 * 60 * 60 * 1000
-  };
-
-  const NEXT_STAGE = {
-    "30min": "1day",
-    "1day": "3day",
-    "3day": "7day",
-    "7day": "30min"
-  };
+  const REVIEW_BATCH_SIZE = 20;
 
   const STEP_FLASHCARD = 1;
   const STEP_MC = 2;
   const STEP_TYPING_EN = 3;
+  const STEP_DICTATION = 4;
 
   const STEP_TITLES = {
     1: "1. Flashcard (Học từ)",
     2: "2. Trắc nghiệm (Anh ➔ Việt)",
-    3: "3. Gõ phản xạ (Việt ➔ Anh)"
+    3: "3. Gõ phản xạ (Việt ➔ Anh)",
+    4: "Nghe & gõ lại"
   };
 
   const DEFAULT_DAILY_LIMIT = 15;
@@ -77,7 +70,7 @@
     const pos = (w.pos || w.type || "").trim();
     const ex = (w.example || "").trim();
     const exVi = (w.example_vi || w.translate_example || "").trim();
-    return {
+    const out = {
       word: en,
       type: pos,
       meaning: vi,
@@ -88,6 +81,24 @@
       pos,
       example_vi: exVi
     };
+    if (w.audio) out.audio = w.audio;
+    if (w.image) out.image = w.image;
+    return out;
+  }
+
+  // Bản gọn để lưu trữ (không lặp en/vi/pos)
+  function toStoredWord(raw) {
+    const w = normalizeWordObj(raw);
+    const out = {
+      word: w.word,
+      type: w.type,
+      meaning: w.meaning,
+      example: w.example,
+      translate_example: w.translate_example
+    };
+    if (w.audio) out.audio = w.audio;
+    if (w.image) out.image = w.image;
+    return out;
   }
 
   function deckKeyStr(w) {
@@ -104,13 +115,7 @@
       const k = deckKeyStr(w);
       if (!existingKeys.has(k)) {
         existingKeys.add(k);
-        list.push({
-          word: w.word,
-          type: w.type,
-          meaning: w.meaning,
-          example: w.example,
-          translate_example: w.translate_example
-        });
+        list.push(toStoredWord(w));
         added++;
       }
     }
@@ -126,124 +131,99 @@
   // ITEM-LEVEL SRS ENGINE
   // ============================================================
 
-  function getWordDueDate(w, meta, stage) {
-    const k = deckKeyStr(w);
-    const items = (meta && meta.items) || {};
-    const iso = items[k] || (meta && meta[`${stage}_due`]);
-    if (iso) {
-      const d = new Date(iso);
-      if (!Number.isNaN(d.getTime())) return d;
-    }
-    return new Date(0);
+  function getRetention() {
+    const st = global.LexStorage.getState().settings || {};
+    return Number(st.fsrsRetention) || FSRS.DEFAULT_RETENTION;
   }
 
-  function isWordDue(w, meta, stage, now = new Date()) {
-    return now.getTime() >= getWordDueDate(w, meta, stage).getTime();
+  function stageOfCard(card) {
+    if (card.step !== "review") return "learning";
+    if (card.s < 7) return "short";
+    if (card.s < 30) return "medium";
+    return "long";
   }
 
-  function addWordsToReview(words) {
-    const state = global.LexStorage.getState();
-    const stageList = state.reviews["30min"];
-    const existingKeys = new Set(stageList.map(deckKeyStr));
-    const newlyAdded = [];
-    for (const raw of words) {
-      const w = normalizeWordObj(raw);
-      const k = deckKeyStr(w);
-      if (!existingKeys.has(k)) {
-        existingKeys.add(k);
-        stageList.push({
-          word: w.word,
-          type: w.type,
-          meaning: w.meaning,
-          example: w.example,
-          translate_example: w.translate_example
-        });
-        newlyAdded.push(k);
-      }
-    }
-    if (newlyAdded.length > 0) {
-      const dueDate = new Date(Date.now() + REVIEW_INTERVAL_MS["30min"]);
-      const dueIso = toLocalIso(dueDate);
-      for (const k of newlyAdded) {
-        state.review_meta.items[k] = dueIso;
-      }
-      global.LexStorage.saveState(true);
-    }
-    return newlyAdded.length;
+  function pickCards(cards, stage, dueOnly) {
+    const now = Date.now();
+    return Object.values(cards)
+      .filter((c) => (stage === "all" || stageOfCard(c) === stage) && (!dueOnly || c.due <= now))
+      .sort((a, b) => FSRS.currentRecall(a, now) - FSRS.currentRecall(b, now)); // dễ quên nhất trước
   }
 
-  function promoteReviewWord(stage, wordObj) {
-    const state = global.LexStorage.getState();
-    const nextStage = NEXT_STAGE[stage];
-    state.reviews[stage] = removeWordFromList(state.reviews[stage], wordObj);
-    const k = deckKeyStr(wordObj);
-
-    if (nextStage !== "30min") {
-      appendUniqueWords(state.reviews[nextStage], [wordObj]);
-      const dueIso = toLocalIso(new Date(Date.now() + REVIEW_INTERVAL_MS[nextStage]));
-      state.review_meta.items[k] = dueIso;
-    } else {
-      // Mastered 7day -> remove from SRS queue
-      delete state.review_meta.items[k];
-    }
-    global.LexStorage.saveState(true);
-  }
-
-  function demoteReviewWord(stage, wordObj) {
-    const state = global.LexStorage.getState();
-    state.reviews[stage] = removeWordFromList(state.reviews[stage], wordObj);
-    appendUniqueWords(state.reviews[stage], [wordObj]);
-    const k = deckKeyStr(wordObj);
-    state.review_meta.items[k] = toLocalIso(new Date(Date.now() + REVIEW_INTERVAL_MS[stage]));
-    global.LexStorage.saveState(true);
-  }
-
-  function getStageWords(stage, dueOnly = false) {
-    const state = global.LexStorage.getState();
-    const raw = state.reviews[stage] || [];
-    const normalized = raw.map(normalizeWordObj);
-    if (!dueOnly) return normalized;
-    const now = new Date();
-    return normalized.filter((w) => isWordDue(w, state.review_meta, stage, now));
-  }
-
-  function getReviewSummary() {
-    const state = global.LexStorage.getState();
-    const now = new Date();
+  function summarizeCards(cards) {
+    const now = Date.now();
     const result = {};
-
-    for (const stage of REVIEW_STAGES) {
-      const words = state.reviews[stage] || [];
-      const count = words.length;
-      if (count === 0) {
-        result[stage] = { count: 0, due_count: 0, due_time: null, is_due: false };
-        continue;
-      }
-
-      let dueCount = 0;
-      let earliestDue = null;
-      for (const w of words) {
-        const d = getWordDueDate(w, state.review_meta, stage);
-        if (now.getTime() >= d.getTime()) {
-          dueCount++;
-        } else if (!earliestDue || d.getTime() < earliestDue.getTime()) {
-          earliestDue = d;
+    for (const st of ["all", ...REVIEW_STAGES]) {
+      result[st] = { count: 0, due_count: 0, due_time: null, is_due: false };
+    }
+    for (const c of Object.values(cards)) {
+      for (const info of [result.all, result[stageOfCard(c)]]) {
+        info.count++;
+        if (c.due <= now) {
+          info.due_count++;
+          info.is_due = true;
+        } else if (info.due_time === null || c.due < info.due_time) {
+          info.due_time = c.due;
         }
       }
-
-      result[stage] = {
-        count,
-        due_count: dueCount,
-        due_time: earliestDue,
-        is_due: dueCount > 0
-      };
+    }
+    for (const info of Object.values(result)) {
+      if (info.due_time !== null) info.due_time = new Date(info.due_time);
     }
     return result;
   }
 
-  function getDueStages() {
-    const summary = getReviewSummary();
-    return REVIEW_STAGES.filter((s) => summary[s].is_due);
+  // Thẻ đã có lịch thì giữ nguyên: học lại (Cram) không được ghi đè hạn ôn cũ
+  function addCard(cards, key, content, rating) {
+    if (!key || cards[key]) return false;
+    cards[key] = FSRS.newCard(content, rating);
+    return true;
+  }
+
+  function addWordsToReview(words, rating = RATING.GOOD) {
+    const cards = global.LexStorage.getState().srs_cards;
+    let added = 0;
+    for (const raw of words) {
+      if (addCard(cards, deckKeyStr(raw), toStoredWord(raw), rating)) added++;
+    }
+    if (added) global.LexStorage.saveState(true);
+    return added;
+  }
+
+  // Nạp lại file từ: cập nhật ví dụ / âm thanh / ảnh cho thẻ đã có, giữ nguyên lịch ôn
+  function refreshCardContent(words) {
+    const cards = global.LexStorage.getState().srs_cards;
+    for (const w of words) {
+      const card = cards[deckKeyStr(w)];
+      if (card) card.w = toStoredWord(w);
+    }
+  }
+
+  function gradeReviewWord(wordObj, rating) {
+    const card = global.LexStorage.getState().srs_cards[deckKeyStr(wordObj)];
+    if (!card) return;
+    FSRS.gradeCard(card, rating, getRetention());
+    global.LexStorage.saveState(true);
+  }
+
+  function getStageWords(stage, dueOnly = false) {
+    return pickCards(global.LexStorage.getState().srs_cards, stage, dueOnly).map((c) => normalizeWordObj(c.w));
+  }
+
+  function getReviewSummary() {
+    return summarizeCards(global.LexStorage.getState().srs_cards);
+  }
+
+  function getSrsExportRows() {
+    return Object.values(global.LexStorage.getState().srs_cards).map((c) =>
+      Object.assign({}, c.w, {
+        stage: STAGE_LABELS[stageOfCard(c)],
+        due: toLocalIso(new Date(c.due)).slice(0, 16),
+        stability_days: c.s.toFixed(1),
+        difficulty: c.d.toFixed(1),
+        lapses: String(c.lapses || 0)
+      })
+    );
   }
 
   // ============================================================
@@ -608,6 +588,26 @@
     return u === clean(withoutParen);
   }
 
+  // Khoảng cách sửa đúng 1 bước: thừa / thiếu / sai một ký tự, hoặc đảo hai ký tự kề nhau
+  function isOneEditApart(a, b) {
+    if (a === b || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) {
+      if (a.slice(i + 1) === b.slice(i + 1)) return true;
+      return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+    }
+    const [long, short] = a.length > b.length ? [a, b] : [b, a];
+    return long.slice(i + 1) === short.slice(i);
+  }
+
+  function isNearEnglishMatch(userInput, correctWord) {
+    const u = norm(userInput);
+    if (u.length < 3 || isEnglishMatch(userInput, correctWord)) return false;
+    const noParen = String(correctWord || "").replace(/\s*\([^)]+\)/g, "");
+    return [norm(correctWord), norm(noParen)].some((c) => c.length >= 4 && isOneEditApart(u, c));
+  }
+
   function shuffleArray(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -622,8 +622,8 @@
   // ============================================================
 
   class WordTrainer {
-    constructor({ sourceType, deckId = null, stage = null, studyMode = "daily", extraBatch = false, reviewAll = false, skipFlashcard = null }) {
-      this.sourceType = sourceType; // "deck" | "review" | "mistake"
+    constructor({ sourceType, deckId = null, stage = null, studyMode = "daily", extraBatch = false, reviewAll = false, skipFlashcard = null, words = null }) {
+      this.sourceType = sourceType; // "deck" | "review" | "mistake" | "dictation"
       this.deckId = deckId;
       this.stage = stage;
       this.studyMode = studyMode;
@@ -643,14 +643,14 @@
         this.batchWords = res.words;
         this.dateUsed = res.dateUsed || null;
       } else if (sourceType === "review" && stage) {
-        this.title = `Ôn SRS · ${STAGE_LABELS[stage] || stage}`;
+        this.title = stage === "all" ? "Ôn hôm nay" : `Ôn SRS · ${STAGE_LABELS[stage] || stage}`;
         this.allRawWords = getStageWords(stage, false);
-        let words = getStageWords(stage, !reviewAll);
-        if (!words.length && this.allRawWords.length && !reviewAll) {
-          words = this.allRawWords.slice();
-        }
-        this.batchWords = words;
+        this.batchWords = getStageWords(stage, !reviewAll).slice(0, REVIEW_BATCH_SIZE);
         if (!this.batchWords.length) this.sessionStatus = "EMPTY_REVIEW";
+      } else if (sourceType === "dictation") {
+        this.title = "Nghe & gõ lại";
+        this.batchWords = shuffleArray((words || []).map(normalizeWordObj)).slice(0, REVIEW_BATCH_SIZE);
+        this.allRawWords = this.batchWords.slice();
       } else if (sourceType === "mistake") {
         this.title = "Ôn câu sai (Mistakes)";
         this.allRawWords = getMistakes();
@@ -658,11 +658,13 @@
         if (!this.batchWords.length) this.sessionStatus = "EMPTY_MISTAKES";
       }
 
+      // Ôn SRS luôn bỏ qua Flashcard: xem đáp án trước thì điểm FSRS không còn phản ánh trí nhớ
       const skipFc = skipFlashcard !== null
         ? Boolean(skipFlashcard)
-        : Boolean(state.settings && state.settings.skipFlashcard);
+        : sourceType === "review" || Boolean(state.settings && state.settings.skipFlashcard);
+      this.isDictation = sourceType === "dictation";
       this.skippedFlashcard = skipFc;
-      this.step = skipFc ? STEP_MC : STEP_FLASHCARD;
+      this.step = this.isDictation ? STEP_DICTATION : skipFc ? STEP_MC : STEP_FLASHCARD;
       this.words = skipFc ? shuffleArray(this.batchWords) : this.batchWords.slice();
       this.stepDoneCount = 0;
       this.current = null;
@@ -677,7 +679,26 @@
       this.passedWords = [];
       this.failedWords = [];
       this.failedKeysInSession = new Set();
+      this.assistedKeys = new Set(); // đúng nhưng nhờ gợi ý hoặc sửa lỗi gõ → chấm "Khó"
       this.logged = false;
+    }
+
+    markAssisted() {
+      if (this.current) this.assistedKeys.add(deckKeyStr(this.current));
+    }
+
+    _ratingFor(key) {
+      if (this.failedKeysInSession.has(key)) return RATING.AGAIN;
+      return this.assistedKeys.has(key) ? RATING.HARD : RATING.GOOD;
+    }
+
+    // Ghi nhận quên từ (chỉ chấm "Quên" một lần mỗi từ trong một phiên)
+    markForgotten() {
+      const key = deckKeyStr(this.current);
+      if (this.failedKeysInSession.has(key)) return;
+      this.failedKeysInSession.add(key);
+      this.failedWords.push(this.current);
+      if (this.sourceType === "review") gradeReviewWord(this.current, RATING.AGAIN);
     }
 
     skipFlashcardStep() {
@@ -693,6 +714,18 @@
 
     getStepInfo() {
       const total = this.batchWords.length;
+      if (this.isDictation) {
+        return {
+          step: this.step,
+          title: STEP_TITLES[this.step],
+          doneInStep: this.stepDoneCount,
+          totalInStep: total,
+          overallDone: this.stepDoneCount,
+          overallTotal: total || 1,
+          style: this.currentStyle,
+          direction: this.currentMode
+        };
+      }
       const overallDone = this.skippedFlashcard
         ? Math.max(0, this.step - STEP_MC) * total + this.stepDoneCount
         : (this.step - 1) * total + this.stepDoneCount;
@@ -751,19 +784,36 @@
 
       // Build distractor pool from current deck/raw words, plus active deck if reviewing
       let sourcePool = this.allRawWords.slice();
-      if (sourcePool.length < 10 && state.active_deck_id && state.decks[state.active_deck_id]) {
+      if (sourcePool.length < 60 && state.active_deck_id && state.decks[state.active_deck_id]) {
         sourcePool = sourcePool.concat(state.decks[state.active_deck_id].words.map(normalizeWordObj));
       }
 
+      const senses = (text) => norm(text).split(/[,;/\n]+/).map((x) => x.trim()).filter(Boolean);
+      const correctSenses = new Set(senses(correct));
+      const curEn = norm(this.current.en);
+      const curPos = norm(this.current.pos);
       const poolSet = new Set();
-      const pool = [];
+      const ranked = [];
       for (const w of sourcePool) {
         const candidate = this.currentMode === "en_vi" ? w.vi : w.en;
-        if (candidate && norm(candidate) !== norm(correct) && !poolSet.has(norm(candidate))) {
-          poolSet.add(norm(candidate));
-          pool.push(candidate);
-        }
+        const key = norm(candidate);
+        if (!key || key === norm(correct) || poolSet.has(key)) continue;
+        // Loại đáp án cũng đúng: nghĩa khác của chính từ đó, hoặc trùng một nét nghĩa
+        if (norm(w.en) === curEn || senses(candidate).some((x) => correctSenses.has(x))) continue;
+        poolSet.add(key);
+        const en = norm(w.en);
+        let score = Math.random();
+        if (curPos && norm(w.pos) === curPos) score += 2;
+        if (en.slice(0, 3) === curEn.slice(0, 3)) score += 1;
+        else if (en.length > 5 && en.slice(-4) === curEn.slice(-4)) score += 0.6;
+        if (Math.abs(candidate.length - correct.length) <= 6) score += 0.5;
+        ranked.push({ candidate, score });
       }
+      // Chọn trong nhóm giống nhất để khó đoán mò, nhưng vẫn đổi giữa các lần hỏi
+      const pool = ranked
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8)
+        .map((x) => x.candidate);
 
       if (pool.length < 3) {
         for (const fb of FALLBACK_POOL) {
@@ -807,23 +857,20 @@
         recordStat(true);
         this.stepDoneCount++;
 
-        if (this.step === STEP_TYPING_EN) {
-          if (!this.failedKeysInSession.has(wKey)) {
-            this.passedWords.push(this.current);
-          } else {
-            this.failedWords.push(this.current);
-          }
+        if (this.step === STEP_DICTATION) {
+          if (!this.failedKeysInSession.has(wKey)) this.passedWords.push(this.current);
+        } else if (this.step === STEP_TYPING_EN) {
+          const rating = this._ratingFor(wKey);
+          if (rating !== RATING.AGAIN) this.passedWords.push(this.current);
 
           if (this.sourceType === "mistake") {
             removeFromMistake(this.current);
-          } else if (this.sourceType === "review" && this.stage) {
-            if (!this.failedKeysInSession.has(wKey)) {
-              promoteReviewWord(this.stage, this.current);
-            }
+          } else if (this.sourceType === "review") {
+            if (rating !== RATING.AGAIN) gradeReviewWord(this.current, rating);
           } else if (this.sourceType === "deck" && this.deckId) {
             if (this.studyMode !== "learned" && this.studyMode !== "today") {
               markWordLearned(this.deckId, this.current);
-              addWordsToReview([this.current]);
+              addWordsToReview([this.current], rating);
             }
           }
         }
@@ -832,13 +879,8 @@
         this.wrongCount++;
         this.streak = 0;
         recordStat(false);
-        this.failedKeysInSession.add(wKey);
-        this.failedWords.push(this.current);
-
+        this.markForgotten();
         addToMistake(this.current);
-        if (this.sourceType === "review" && this.stage) {
-          demoteReviewWord(this.stage, this.current);
-        }
 
         // Re-queue wrong word within current step
         this.words.push(this.current);
@@ -1056,109 +1098,39 @@
     return { items: unlearned.slice(0, remainingForToday), status: "OK" };
   }
 
-  function _getRelItemDueDate(item, meta) {
-    const iso = meta && meta.items && meta.items[item.key];
-    if (iso) {
-      const d = new Date(iso);
-      if (!Number.isNaN(d.getTime())) return d;
-    }
-    return new Date(0);
+  function getRelCards(mode) {
+    return global.LexStorage.getState().rel_cards[mode === "antonym" ? "antonym" : "synonym"];
   }
 
-  function addRelItemsToReview(mode, items) {
-    const m = mode === "antonym" ? "antonym" : "synonym";
-    const state = global.LexStorage.getState();
-    const list = state.rel_reviews[m]["30min"];
-    const existing = new Set(list.map((x) => x.key));
-    const newlyAdded = [];
+  function addRelItemsToReview(mode, items, rating = RATING.GOOD) {
+    const cards = getRelCards(mode);
+    let added = 0;
     for (const it of items) {
-      if (!it || !it.key || existing.has(it.key)) continue;
-      existing.add(it.key);
-      list.push(it);
-      newlyAdded.push(it.key);
+      if (it && addCard(cards, it.key, it, rating)) added++;
     }
-    if (newlyAdded.length) {
-      const dueIso = toLocalIso(new Date(Date.now() + REVIEW_INTERVAL_MS["30min"]));
-      for (const k of newlyAdded) {
-        state.rel_review_meta.items[k] = dueIso;
-      }
-      global.LexStorage.saveState(true);
-    }
-    return newlyAdded.length;
+    if (added) global.LexStorage.saveState(true);
+    return added;
   }
 
-  function promoteRelReviewItem(mode, stage, item) {
-    const m = mode === "antonym" ? "antonym" : "synonym";
-    const state = global.LexStorage.getState();
-    const nextStage = NEXT_STAGE[stage];
-    state.rel_reviews[m][stage] = state.rel_reviews[m][stage].filter((x) => x.key !== item.key);
-    if (nextStage !== "30min") {
-      const targetList = state.rel_reviews[m][nextStage];
-      if (!targetList.some((x) => x.key === item.key)) {
-        targetList.push(item);
-      }
-      state.rel_review_meta.items[item.key] = toLocalIso(
-        new Date(Date.now() + REVIEW_INTERVAL_MS[nextStage])
-      );
-    } else {
-      delete state.rel_review_meta.items[item.key];
-    }
-    global.LexStorage.saveState(true);
-  }
-
-  function demoteRelReviewItem(mode, stage, item) {
-    const m = mode === "antonym" ? "antonym" : "synonym";
-    const state = global.LexStorage.getState();
-    state.rel_reviews[m][stage] = state.rel_reviews[m][stage].filter((x) => x.key !== item.key);
-    state.rel_reviews[m][stage].push(item);
-    state.rel_review_meta.items[item.key] = toLocalIso(
-      new Date(Date.now() + REVIEW_INTERVAL_MS[stage])
-    );
+  function gradeRelReviewItem(mode, item, rating) {
+    const card = getRelCards(mode)[item.key];
+    if (!card) return;
+    FSRS.gradeCard(card, rating, getRetention());
     global.LexStorage.saveState(true);
   }
 
   function getRelStageItems(mode, stage, dueOnly = false) {
-    const m = mode === "antonym" ? "antonym" : "synonym";
-    const state = global.LexStorage.getState();
-    const list = (state.rel_reviews[m] && state.rel_reviews[m][stage]) || [];
-    if (!dueOnly) return list.slice();
-    const nowMs = Date.now();
-    return list.filter((it) => nowMs >= _getRelItemDueDate(it, state.rel_review_meta).getTime());
+    return pickCards(getRelCards(mode), stage, dueOnly).map((c) => c.w);
   }
 
   function getRelReviewSummary(mode) {
-    const m = mode === "antonym" ? "antonym" : "synonym";
-    const state = global.LexStorage.getState();
-    const nowMs = Date.now();
-    const result = {};
-    for (const stage of REVIEW_STAGES) {
-      const list = (state.rel_reviews[m] && state.rel_reviews[m][stage]) || [];
-      if (!list.length) {
-        result[stage] = { count: 0, due_count: 0, due_time: null, is_due: false };
-        continue;
-      }
-      let dueCount = 0;
-      let earliest = null;
-      for (const it of list) {
-        const d = _getRelItemDueDate(it, state.rel_review_meta);
-        if (nowMs >= d.getTime()) dueCount++;
-        else if (!earliest || d.getTime() < earliest.getTime()) earliest = d;
-      }
-      result[stage] = {
-        count: list.length,
-        due_count: dueCount,
-        due_time: earliest,
-        is_due: dueCount > 0
-      };
-    }
-    return result;
+    return summarizeCards(getRelCards(mode));
   }
 
   function getAllRelDueCount() {
     let total = 0;
     for (const m of ["synonym", "antonym"]) {
-      const s = getRelReviewSummary(m);
-      for (const stage of REVIEW_STAGES) total += s[stage].due_count || 0;
+      total += getRelReviewSummary(m).all.due_count;
     }
     return total;
   }
@@ -1207,10 +1179,12 @@
   global.LexSRS = {
     REVIEW_STAGES,
     STAGE_LABELS,
-    NEXT_STAGE,
+    REVIEW_BATCH_SIZE,
+    RATING,
     STEP_FLASHCARD,
     STEP_MC,
     STEP_TYPING_EN,
+    STEP_DICTATION,
     STEP_TITLES,
     DEFAULT_DAILY_LIMIT,
     norm,
@@ -1219,11 +1193,11 @@
     normalizeWordObj,
     deckKeyStr,
     addWordsToReview,
-    promoteReviewWord,
-    demoteReviewWord,
+    gradeReviewWord,
+    refreshCardContent,
+    getSrsExportRows,
     getStageWords,
     getReviewSummary,
-    getDueStages,
     getMistakes,
     addToMistake,
     removeFromMistake,
@@ -1239,6 +1213,7 @@
     markWordLearned,
     getSessionWords,
     isEnglishMatch,
+    isNearEnglishMatch,
     shuffleArray,
     WordTrainer,
     // Relation SRS & Pacing
@@ -1250,8 +1225,7 @@
     markRelLearned,
     getRelSessionItems,
     addRelItemsToReview,
-    promoteRelReviewItem,
-    demoteRelReviewItem,
+    gradeRelReviewItem,
     getRelStageItems,
     getRelReviewSummary,
     getAllRelDueCount,

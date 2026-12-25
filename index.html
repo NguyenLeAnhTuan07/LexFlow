@@ -4,8 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LexFlow Web — Học từ vựng phản xạ & SRS</title>
+  <!-- Giọng đọc Google từ chối yêu cầu có kèm referrer -->
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#111827" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <link rel="icon" type="image/png" href="assets/icon.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261220k" />
+  <link rel="stylesheet" href="css/styles.css?v=20261225b" />
 </head>
 <body>
   <svg class="ico-sprite" aria-hidden="true" focusable="false">
@@ -214,32 +218,43 @@
               <span class="caret-icon">▾</span>
             </button>
             <div id="vocab-srs-popover" class="popover-menu srs-popover-menu hidden" role="menu" aria-label="Ôn tập ngắt quãng SRS Từ vựng">
-              <div class="menu-section-label">Chu trình ôn SRS Từ vựng</div>
-              <button id="srs-card-30min" type="button" class="menu-item srs-menu-item">
+              <div class="menu-section-label">Lịch ôn FSRS</div>
+              <button id="srs-card-all" type="button" class="menu-item srs-menu-item srs-menu-today">
+                <svg class="ico" aria-hidden="true"><use href="#ico-bell"></use></svg>
+                <span>Ôn hôm nay</span>
+                <span id="srs-sub-all" class="srs-menu-sub">0</span>
+              </button>
+              <div class="menu-divider"></div>
+              <div class="menu-section-label">Theo độ nhớ</div>
+              <button id="srs-card-learning" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-clock"></use></svg>
-                <span>30 phút</span>
-                <span id="srs-sub-30min" class="srs-menu-sub">0</span>
+                <span>Đang học</span>
+                <span id="srs-sub-learning" class="srs-menu-sub">0</span>
               </button>
-              <button id="srs-card-1day" type="button" class="menu-item srs-menu-item">
+              <button id="srs-card-short" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>1 ngày</span>
-                <span id="srs-sub-1day" class="srs-menu-sub">0</span>
+                <span>Mới nhớ <small class="srs-menu-range">dưới 7 ngày</small></span>
+                <span id="srs-sub-short" class="srs-menu-sub">0</span>
               </button>
-              <button id="srs-card-3day" type="button" class="menu-item srs-menu-item">
+              <button id="srs-card-medium" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>3 ngày</span>
-                <span id="srs-sub-3day" class="srs-menu-sub">0</span>
+                <span>Nhớ khá <small class="srs-menu-range">7–30 ngày</small></span>
+                <span id="srs-sub-medium" class="srs-menu-sub">0</span>
               </button>
-              <button id="srs-card-7day" type="button" class="menu-item srs-menu-item">
-                <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>7 ngày</span>
-                <span id="srs-sub-7day" class="srs-menu-sub">0</span>
+              <button id="srs-card-long" type="button" class="menu-item srs-menu-item">
+                <svg class="ico" aria-hidden="true"><use href="#ico-award"></use></svg>
+                <span>Nhớ lâu <small class="srs-menu-range">trên 30 ngày</small></span>
+                <span id="srs-sub-long" class="srs-menu-sub">0</span>
               </button>
               <div class="menu-divider"></div>
               <button id="srs-card-mistake" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-alert"></use></svg>
                 <span>Mistakes (Từ sai)</span>
                 <span id="srs-sub-mistake" class="srs-menu-sub">0</span>
+              </button>
+              <button id="btn-dictation" type="button" class="menu-item srs-menu-item">
+                <svg class="ico" aria-hidden="true"><use href="#ico-headphones"></use></svg>
+                <span>Nghe &amp; gõ lại</span>
               </button>
             </div>
           </div>
@@ -351,6 +366,7 @@
               <span id="step-badge-2" class="step-badge">2. Trắc nghiệm</span>
               <span class="step-arrow" aria-hidden="true">·</span>
               <span id="step-badge-3" class="step-badge">3. Gõ phản xạ</span>
+              <span id="step-badge-dictation" class="step-badge active hidden">Nghe &amp; gõ lại</span>
             </div>
             <div class="hud-meta">
               <div id="session-stats-line" class="session-stats-line"></div>
@@ -383,6 +399,7 @@
                 </div>
               </div>
               <div class="fc-face fc-back">
+                <img id="fc-image" class="fc-image hidden" alt="" />
                 <div id="fc-meaning" class="fc-meaning">nghĩa tiếng Việt</div>
                 <div id="fc-example" class="fc-example"></div>
                 <div id="fc-example-vi" class="fc-example-vi"></div>
@@ -682,26 +699,33 @@
               <span class="caret-icon">▾</span>
             </button>
             <div id="rel-srs-popover" class="popover-menu srs-popover-menu hidden" role="menu" aria-label="Ôn tập ngắt quãng SRS Đồng / Trái nghĩa">
-              <div class="menu-section-label">Chu trình ôn SRS Đồng / Trái</div>
-              <button id="rel-srs-card-30min" type="button" class="menu-item srs-menu-item">
+              <div class="menu-section-label">Lịch ôn FSRS</div>
+              <button id="rel-srs-card-all" type="button" class="menu-item srs-menu-item srs-menu-today">
+                <svg class="ico" aria-hidden="true"><use href="#ico-bell"></use></svg>
+                <span>Ôn hôm nay</span>
+                <span id="rel-srs-sub-all" class="srs-menu-sub">0</span>
+              </button>
+              <div class="menu-divider"></div>
+              <div class="menu-section-label">Theo độ nhớ</div>
+              <button id="rel-srs-card-learning" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-clock"></use></svg>
-                <span>30 phút</span>
-                <span id="rel-srs-sub-30min" class="srs-menu-sub">0</span>
+                <span>Đang học</span>
+                <span id="rel-srs-sub-learning" class="srs-menu-sub">0</span>
               </button>
-              <button id="rel-srs-card-1day" type="button" class="menu-item srs-menu-item">
+              <button id="rel-srs-card-short" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>1 ngày</span>
-                <span id="rel-srs-sub-1day" class="srs-menu-sub">0</span>
+                <span>Mới nhớ <small class="srs-menu-range">dưới 7 ngày</small></span>
+                <span id="rel-srs-sub-short" class="srs-menu-sub">0</span>
               </button>
-              <button id="rel-srs-card-3day" type="button" class="menu-item srs-menu-item">
+              <button id="rel-srs-card-medium" type="button" class="menu-item srs-menu-item">
                 <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>3 ngày</span>
-                <span id="rel-srs-sub-3day" class="srs-menu-sub">0</span>
+                <span>Nhớ khá <small class="srs-menu-range">7–30 ngày</small></span>
+                <span id="rel-srs-sub-medium" class="srs-menu-sub">0</span>
               </button>
-              <button id="rel-srs-card-7day" type="button" class="menu-item srs-menu-item">
-                <svg class="ico" aria-hidden="true"><use href="#ico-calendar"></use></svg>
-                <span>7 ngày</span>
-                <span id="rel-srs-sub-7day" class="srs-menu-sub">0</span>
+              <button id="rel-srs-card-long" type="button" class="menu-item srs-menu-item">
+                <svg class="ico" aria-hidden="true"><use href="#ico-award"></use></svg>
+                <span>Nhớ lâu <small class="srs-menu-range">trên 30 ngày</small></span>
+                <span id="rel-srs-sub-long" class="srs-menu-sub">0</span>
               </button>
               <div class="menu-divider"></div>
               <button id="rel-srs-card-mistake" type="button" class="menu-item srs-menu-item">
@@ -1195,19 +1219,16 @@
   <div id="pet-context-menu" class="pet-context-menu hidden" role="menu" aria-label="Menu nhanh cho mèo"></div>
 
   <!-- ── Offline Libraries + Seed Data + App Scripts ────────── -->
-  <script src="libs/jszip.min.js"></script>
-  <script src="libs/fzstd.min.js"></script>
-  <script src="libs/sql-asm.js"></script>
-  <script src="libs/xlsx.full.min.js"></script>
-  <script src="data/initial_state.js"></script>
-  <script src="js/storage.js?v=20261220i"></script>
-  <script src="js/parsers.js"></script>
-  <script src="js/srs.js"></script>
-  <script src="js/dictionary.js"></script>
-  <script src="js/irregular_verbs.js"></script>
-  <script src="js/grammar_data.js"></script>
-  <script src="js/pet_sprites.js?v=20261220i"></script>
-  <script src="js/pet.js?v=20261220i"></script>
-  <script src="js/app.js?v=20261220k"></script>
+  <script src="data/initial_state.js?v=20261225b"></script>
+  <script src="js/fsrs.js?v=20261225b"></script>
+  <script src="js/storage.js?v=20261225b"></script>
+  <script src="js/parsers.js?v=20261225b"></script>
+  <script src="js/srs.js?v=20261225b"></script>
+  <script src="js/dictionary.js?v=20261225b"></script>
+  <script src="js/irregular_verbs.js?v=20261225b"></script>
+  <script src="js/grammar_data.js?v=20261225b"></script>
+  <script src="js/pet_sprites.js?v=20261225b"></script>
+  <script src="js/pet.js?v=20261225b"></script>
+  <script src="js/app.js?v=20261225b"></script>
 </body>
 </html>

@@ -1,12 +1,15 @@
 /**
  * dictionary.js — Instant Dictionary Lookup (Free Dictionary API) + Cambridge/Oxford quick links
- * Also provides real-human MP3 audio fallback when OS Web Speech voices are unavailable.
+ * Also plays all speech audio: Google Translate voice, dictionary MP3s and Anki media.
  */
 (function (global) {
   "use strict";
 
   const API_BASE = "https://api.dictionaryapi.dev/api/v2/entries/en/";
   const GTRANS_BASE = "https://translate.googleapis.com/translate_a/single";
+  const GTTS_BASE = "https://translate.google.com/translate_tts";
+  const GTTS_MAX_CHARS = 180; // Google từ chối đoạn dài khoảng 200 ký tự trở lên
+  const AUDIO_START_TIMEOUT_MS = 4000;
   const MYMEMORY_BASE = "https://api.mymemory.translated.net/get";
   const MAX_CACHE = 200;
   const _cache = new Map();
@@ -192,20 +195,69 @@
     }
   }
 
-  function playAudioUrl(url) {
-    if (!url) return false;
+  function stopAudio() {
+    if (_activeAudio) _activeAudio.pause();
+    _activeAudio = null;
+  }
+
+  // Phát một file; trả về phần tử audio khi đã bắt đầu phát, null nếu lỗi / quá lâu
+  async function startAudio(url, rate) {
+    stopAudio();
+    const audio = new Audio(url);
+    audio.playbackRate = rate;
+    _activeAudio = audio;
+    let timer = null;
     try {
-      if (_activeAudio) {
-        _activeAudio.pause();
-        _activeAudio = null;
-      }
-      const audio = new Audio(url);
-      _activeAudio = audio;
-      audio.play().catch(() => {});
-      return true;
+      await Promise.race([
+        audio.play(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), AUDIO_START_TIMEOUT_MS);
+        })
+      ]);
+      return audio;
     } catch (_) {
-      return false;
+      // Bị lần đọc mới thay thế thì không tính là lỗi (tránh đọc chồng bằng giọng dự phòng)
+      if (_activeAudio !== audio) return audio;
+      stopAudio();
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  async function playAudioUrl(url, rate = 1) {
+    return Boolean(url && (await startAudio(url, rate)));
+  }
+
+  function splitForTts(text) {
+    const chunks = [];
+    let cur = "";
+    for (const word of cleanTranslateQuery(text).split(" ")) {
+      if (cur && cur.length + 1 + word.length > GTTS_MAX_CHARS) {
+        chunks.push(cur);
+        cur = word;
+      } else {
+        cur = cur ? `${cur} ${word}` : word;
+      }
+    }
+    if (cur) chunks.push(cur);
+    return chunks;
+  }
+
+  /** Đọc bằng giọng Google Dịch. Trả về true ngay khi đoạn đầu bắt đầu phát. */
+  async function speakWithGoogle(text, lang = "en-US", rate = 1) {
+    const chunks = splitForTts(text);
+    const playFrom = async (i) => {
+      const url = `${GTTS_BASE}?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(chunks[i])}`;
+      const audio = await startAudio(url, rate);
+      if (audio && i + 1 < chunks.length) {
+        audio.onended = () => {
+          if (_activeAudio === audio) playFrom(i + 1);
+        };
+      }
+      return Boolean(audio);
+    };
+    return chunks.length > 0 && playFrom(0);
   }
 
   async function trySpeakWithDictAudio(rawWord, preferredAccent = "US") {
@@ -314,7 +366,9 @@
     buildExternalLinks,
     lookup,
     translateWithGoogle,
+    stopAudio,
     playAudioUrl,
+    speakWithGoogle,
     trySpeakWithDictAudio
   };
 })(window);

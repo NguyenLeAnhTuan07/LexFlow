@@ -9,15 +9,16 @@
   const {
     REVIEW_STAGES,
     STAGE_LABELS,
-    NEXT_STAGE,
+    REVIEW_BATCH_SIZE,
+    RATING,
     STEP_FLASHCARD,
     STEP_MC,
     STEP_TYPING_EN,
+    STEP_DICTATION,
     getDeckStats,
     setDeckDailyLimit,
     resetDeckProgress,
     getReviewSummary,
-    getDueStages,
     getMistakes,
     getWeeklyStats,
     getTotalStats,
@@ -37,6 +38,7 @@
   let sessionCompleted = false;
   let autoNextTimer = null;
   let typingHintLevel = 0;
+  let typingNearUsed = false; // mỗi câu chỉ được báo "gần đúng" một lần
 
   // Quiz state
   let quizQuestions = [];
@@ -260,31 +262,55 @@
     } catch (_) {}
   }
 
+  let speakTurn = 0; // lần đọc mới nhất thắng, lần cũ còn đang tải thì bỏ
+
+  // Thứ tự: giọng Google → giọng cài trong máy → MP3 của từ điển
   async function speakEnglish(text, e, force = true) {
     if (e) e.stopPropagation();
     const s = getSettings();
-    if (!force && !s.autoSpeak) return;
-    if (!text) return;
+    if (!text || (!force && !s.autoSpeak)) return false;
 
-    const preferredAccent = s.ttsLang === "en-GB" ? "UK" : "US";
-    const voices = global.speechSynthesis && typeof global.speechSynthesis.getVoices === "function"
-      ? global.speechSynthesis.getVoices()
-      : [];
+    const turn = ++speakTurn;
+    const lang = s.ttsLang || "en-US";
+    const rate = Number(s.ttsRate) || 0.95;
+    const synth = global.speechSynthesis;
+    if (synth) synth.cancel();
 
-    // If OS has no Web Speech voices (e.g. Linux without TTS), try real-human dictionary audio first
-    if ((!global.speechSynthesis || !voices.length) && global.LexDict) {
-      const played = await global.LexDict.trySpeakWithDictAudio(text, preferredAccent);
-      if (played) return;
-    }
+    if (navigator.onLine !== false && (await global.LexDict.speakWithGoogle(text, lang, rate))) return true;
+    if (turn !== speakTurn) return true;
 
-    if (!global.speechSynthesis) return;
-    try {
-      global.speechSynthesis.cancel();
+    if (synth && synth.getVoices().length) {
       const utter = new SpeechSynthesisUtterance(String(text));
-      utter.lang = s.ttsLang || "en-US";
-      utter.rate = Number(s.ttsRate) || 0.95;
-      global.speechSynthesis.speak(utter);
-    } catch (_) {}
+      utter.lang = lang;
+      utter.rate = rate;
+      synth.speak(utter);
+      return true;
+    }
+    return global.LexDict.trySpeakWithDictAudio(text, lang === "en-GB" ? "UK" : "US");
+  }
+
+  // Đọc từ vựng: ưu tiên âm thanh gốc trong bộ Anki
+  async function speakWord(word, e, force = true) {
+    if (e) e.stopPropagation();
+    if (!word || (!force && !getSettings().autoSpeak)) return false;
+    const turn = ++speakTurn;
+    const blob = word.audio ? await global.LexStorage.getMedia(word.audio) : null;
+    if (turn !== speakTurn) return true;
+    if (blob) {
+      if (global.speechSynthesis) global.speechSynthesis.cancel();
+      const url = URL.createObjectURL(blob);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (await global.LexDict.playAudioUrl(url)) return true;
+      if (turn !== speakTurn) return true;
+    }
+    return speakEnglish(word.en || word.word);
+  }
+
+  // Người học bấm nghe: ở bước gõ Việt ➔ Anh, nghe từ là đã được nhắc bài
+  function speakCurrentWord(e) {
+    if (!trainer || !trainer.current) return;
+    if (trainer.currentStyle === "typing" && !trainer.isDictation && !waitingForNext) trainer.markAssisted();
+    speakWord(trainer.current, e);
   }
 
   function getAutoNextDelay(isCorrect) {
@@ -1013,8 +1039,7 @@
   function updateModeSwitcherBadges() {
     let vocabDue = 0;
     try {
-      const vs = getReviewSummary();
-      for (const stage of REVIEW_STAGES) vocabDue += vs[stage].due_count || 0;
+      vocabDue = getReviewSummary().all.due_count;
     } catch (_) {}
     let relDue = 0;
     try {
@@ -1118,12 +1143,11 @@
 
   function renderSrsBadges() {
     const summary = getReviewSummary();
-    let totalDue = 0;
-    for (const stage of REVIEW_STAGES) {
+    const totalDue = summary.all.due_count;
+    for (const stage of ["all", ...REVIEW_STAGES]) {
       const card = $(`srs-card-${stage}`);
       const sub = $(`srs-sub-${stage}`);
       const info = summary[stage];
-      totalDue += info.due_count || 0;
       if (!card || !sub) continue;
       card.classList.remove("due", "waiting");
 
@@ -1346,6 +1370,8 @@
     if (kind === "vocab") {
       const words = await global.LexParsers.parseVocabFile(file);
       if (!words.length) throw new Error("Không tìm thấy từ vựng hợp lệ trong file!");
+      await global.LexParsers.storeWordMedia(id, words);
+      global.LexSRS.refreshCardContent(words);
       if (!state.decks) state.decks = {};
       state.decks[id] = {
         id,
@@ -1464,6 +1490,7 @@
       if (state.decks) delete state.decks[id];
       if (state.deck_progress) delete state.deck_progress[id];
       await global.LexStorage.removeFileHandle(getHandleKey("vocab", id));
+      await global.LexStorage.removeDeckMedia(id);
       if (state.active_deck_id === id) {
         const remaining = Object.keys(state.decks || {});
         state.active_deck_id = remaining[0] || null;
@@ -1590,6 +1617,9 @@
   }
 
   function updateStepBadges(step) {
+    document.querySelectorAll("#tab-learn .step-badges > *").forEach((el) => {
+      el.classList.toggle("hidden", (el.id === "step-badge-dictation") !== (step === STEP_DICTATION));
+    });
     [1, 2, 3].forEach((n) => {
       const el = $(`step-badge-${n}`);
       el.classList.remove("active", "done");
@@ -1680,6 +1710,21 @@
     nextQuestion();
   }
 
+  let fcImageUrl = null;
+  async function renderFlashcardImage(word) {
+    const img = $("fc-image");
+    img.classList.add("hidden");
+    img.removeAttribute("src");
+    if (fcImageUrl) URL.revokeObjectURL(fcImageUrl);
+    fcImageUrl = null;
+    const blob = word.image ? await global.LexStorage.getMedia(word.image) : null;
+    if (!blob || !trainer || trainer.current !== word) return;
+    fcImageUrl = URL.createObjectURL(blob);
+    img.src = fcImageUrl;
+    img.alt = word.en;
+    img.classList.remove("hidden");
+  }
+
   function nextQuestion() {
     cancelAutoNext();
     waitingForNext = false;
@@ -1725,6 +1770,7 @@
       $("fc-meaning").textContent = word.vi;
       $("fc-example").textContent = word.example ? word.example : "";
       $("fc-example-vi").textContent = word.translate_example ? word.translate_example : "";
+      renderFlashcardImage(word);
       $("flashcard-el").classList.remove("flipped");
       $("btn-fc-action").innerHTML = `<span>Lật thẻ</span><kbd class="kbd-hint">Space</kbd>`;
       $("btn-fc-action").className = "btn btn-primary btn-lg";
@@ -1747,15 +1793,31 @@
       });
       $("mc-view").classList.remove("hidden");
     } else {
-      $("direction-banner").textContent = "Gõ từ tiếng Anh";
+      const isDictation = trainer.isDictation;
+      $("direction-banner").textContent = isDictation ? "Nghe và gõ lại từ tiếng Anh" : "Gõ từ tiếng Anh";
       typingHintLevel = 0;
+      typingNearUsed = false;
       const hintEl = $("typing-hint-display");
       if (hintEl) {
         hintEl.textContent = "";
         hintEl.classList.add("hidden");
       }
       const q = trainer.getQuestion();
-      $("typing-prompt-word").textContent = q.question;
+      if (isDictation) {
+        $("typing-prompt-word").innerHTML =
+          `<button type="button" class="dictation-play" title="Nghe lại (Ctrl + Space)" aria-label="Nghe lại">${ico("headphones")}</button>`;
+        $("typing-prompt-word").firstElementChild.onclick = () => {
+          speakCurrentWord();
+          $("typing-input").focus();
+        };
+        speakWord(word).then((played) => {
+          if (!played && trainer && trainer.current === word) {
+            showToast("Không phát được âm thanh. Hãy kiểm tra kết nối mạng.", "warn", 5000);
+          }
+        });
+      } else {
+        $("typing-prompt-word").textContent = q.question;
+      }
       $("typing-prompt-pos").textContent = q.type ? `(${q.type})` : "";
       const input = $("typing-input");
       input.disabled = false;
@@ -1766,7 +1828,7 @@
   }
 
   function revealTypingHint() {
-    if (!trainer || trainer.currentStyle !== "typing_en" || !trainer.current || waitingForNext) return;
+    if (!trainer || trainer.currentStyle !== "typing" || !trainer.current || waitingForNext) return;
     const answer = String(trainer.current.en || "").trim();
     if (!answer) return;
     const letterPositions = [];
@@ -1774,6 +1836,8 @@
       if (/[a-zA-Z0-9]/.test(answer[i])) letterPositions.push(i);
     }
     if (typingHintLevel < letterPositions.length) typingHintLevel++;
+    trainer.markAssisted();
+    if (typingHintLevel > letterPositions.length / 2) trainer.markForgotten();
     const shownSet = new Set(letterPositions.slice(0, typingHintLevel));
     const masked = answer.split("").map((ch, idx) => {
       if (!/[a-zA-Z0-9]/.test(ch)) return ch === " " ? "  " : ch;
@@ -1808,7 +1872,7 @@
       $("flashcard-el").classList.add("flipped");
       $("btn-fc-action").innerHTML = `<span>Tiếp theo →</span><kbd class="kbd-hint">Space</kbd>`;
       $("btn-fc-action").className = "btn btn-success btn-lg";
-      speakEnglish(trainer.current.en, null, false);
+      speakWord(trainer.current, null, false);
     } else {
       fcFlipped = false;
       trainer.checkAnswer("seen");
@@ -1848,7 +1912,7 @@
     if (isCorrect) {
       $("feedback-line").textContent = "✔ Chính xác! (Enter / Space để qua nhanh)";
       $("feedback-line").className = "feedback-line ok";
-      speakEnglish(word.en, null, false);
+      speakWord(word, null, false);
     } else {
       $("feedback-line").textContent = `✘ Sai rồi → Đáp án: ${word.vi}  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line err";
@@ -1877,6 +1941,14 @@
     if (!val) return;
 
     const q = trainer.getQuestion();
+    if (!typingNearUsed && global.LexSRS.isNearEnglishMatch(val, q.answer)) {
+      typingNearUsed = true;
+      trainer.markAssisted();
+      $("feedback-line").textContent = "≈ Gần đúng rồi, chỉ lệch một ký tự. Sửa lại rồi nhấn Enter!";
+      $("feedback-line").className = "feedback-line near";
+      input.select();
+      return;
+    }
     const { isCorrect, word } = trainer.checkAnswer(val);
     waitingForNext = true;
     input.disabled = true;
@@ -1885,14 +1957,16 @@
     if (isCorrect) {
       $("feedback-line").textContent = `✔ Chính xác! "${q.answer}"  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line ok";
-      speakEnglish(q.answer, null, false);
+      speakWord(word, null, false);
     } else {
       $("feedback-line").textContent = `✘ Chưa đúng → Đáp án: ${q.answer}  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line err";
-      speakEnglish(q.answer, null, false);
+      speakWord(word, null, false);
     }
 
-    if (word.example) {
+    if (trainer.isDictation) {
+      $("example-note").textContent = `${word.en}: ${word.vi}`;
+    } else if (word.example) {
       $("example-note").textContent = `${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
     }
 
@@ -1943,20 +2017,31 @@
     const stats = activeId ? getDeckStats(activeId) : null;
 
     if (trainer && trainer.sourceType === "review" && trainer.stage) {
-      const nextS = NEXT_STAGE[trainer.stage];
-      msg = `Hoàn thành ôn tập chặng ${STAGE_LABELS[trainer.stage]}!\n` +
-        `✔ ${trainer.passedWords.length} từ thăng cấp lên ${nextS === "30min" ? "đã thuộc hoàn toàn" : STAGE_LABELS[nextS]}` +
-        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ hẹn ôn lại.` : ".");
+      msg = `Hoàn thành phiên ôn!\n` +
+        `✔ ${trainer.passedWords.length} từ nhớ được, đã hẹn lịch xa hơn` +
+        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ quên, ôn lại sau 10 phút.` : ".");
+    } else if (trainer && trainer.sourceType === "dictation") {
+      msg = `Hoàn thành phiên nghe & gõ!\n✔ ${trainer.passedWords.length} từ đúng ngay lần đầu` +
+        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ cần nghe lại.` : ".");
     } else if (trainer && trainer.sourceType === "mistake") {
       msg = "Hoàn thành phiên chữa lỗi! Các từ trả lời đúng đã được gỡ khỏi danh sách Mistakes.";
     } else if (stats) {
       msg = `Hôm nay: ${stats.today_learned}/${stats.daily_limit} từ mới · Tổng tiến độ: ${stats.learned}/${stats.total} từ (${stats.percent}%).\n` +
-        `Các từ hoàn thành đã được nạp độc lập vào mốc SRS 30 phút.`;
+        `Các từ vừa học sẽ đến hạn ôn lần đầu sau 30 phút.`;
     }
     $("comp-summary-text").textContent = msg;
 
     const actions = $("completion-actions");
     actions.innerHTML = "";
+
+    const dueLeft = getReviewSummary().all.due_count;
+    if (dueLeft > 0) {
+      const btnDue = document.createElement("button");
+      btnDue.className = "btn btn-amber btn-lg";
+      btnDue.innerHTML = `${ico("bell")}<span>Ôn hôm nay: còn ${dueLeft} từ đến hạn</span>`;
+      btnDue.onclick = () => onClickReviewStage("all");
+      actions.appendChild(btnDue);
+    }
 
     if (activeId && state.decks[activeId] && stats) {
       const btnExtra = document.createElement("button");
@@ -2109,7 +2194,7 @@
   function onClickReviewStage(stage) {
     const summary = getReviewSummary()[stage];
     if (!summary || summary.count === 0) {
-      showToast(`Chặng ${STAGE_LABELS[stage]} hiện chưa có từ nào!`, "info");
+      showToast(stage === "all" ? "Chưa có từ nào trong lịch ôn. Hãy học từ mới trước nhé!" : `Nhóm "${STAGE_LABELS[stage]}" chưa có từ nào!`, "info");
       return;
     }
     if (summary.due_count > 0) {
@@ -2122,12 +2207,12 @@
       title: "Ôn tập sớm",
         icon: "clock",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
-        Các từ ở mốc <strong>${STAGE_LABELS[stage]}</strong> (${remain} mới đến hạn).<br><br>
-        Bạn có muốn chủ động ôn sớm toàn bộ <strong>${summary.count} từ</strong> này không?
+        ${stage === "all" ? "Hôm nay không còn từ nào đến hạn" : `Nhóm <strong>${STAGE_LABELS[stage]}</strong> chưa có từ đến hạn`} (${remain}).<br><br>
+        Bạn có muốn ôn sớm <strong>${Math.min(summary.count, REVIEW_BATCH_SIZE)} từ dễ quên nhất</strong> không?
       </p>`,
       actions: [
         {
-          label: `Ôn sớm ${summary.count} từ`,
+          label: `Ôn sớm ${Math.min(summary.count, REVIEW_BATCH_SIZE)} từ`,
           cls: "btn-primary",
           onClick: () => startTrainer({ sourceType: "review", stage, reviewAll: true })
         },
@@ -2137,26 +2222,45 @@
   }
 
   function checkDueOnStartup() {
-    const due = getDueStages();
-    if (!due.length) return;
-    const summary = getReviewSummary();
-    const listHtml = due
-      .map((s) => `<li><strong>${STAGE_LABELS[s]}</strong>: ${summary[s].due_count} từ đã đến hạn</li>`)
-      .join("");
+    const due = getReviewSummary().all.due_count;
+    if (!due || isModalOpen()) return;
     openModal({
-      title: "Nhắc ôn tập đến hạn",
-        icon: "bell",
-      bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">Bạn có từ vựng đã đến hạn ôn tập theo chu trình SRS:</p>
-                 <ul style="margin:6px 0 6px 20px;color:#fcd34d;font-size:0.9rem;">${listHtml}</ul>
-                 <p style="color:var(--text-muted);font-size:0.85rem;">Chọn một chặng bên dưới để ôn ngay hoặc để sau:</p>`,
+      title: "Ôn hôm nay",
+      icon: "bell",
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
+        Bạn có <strong>${due} từ</strong> đến hạn ôn.${due > REVIEW_BATCH_SIZE ? ` Mỗi lượt ôn ${REVIEW_BATCH_SIZE} từ, bắt đầu từ những từ dễ quên nhất.` : ""}
+      </p>`,
       actions: [
-        ...due.map((s) => ({
-          label: `Ôn ${STAGE_LABELS[s]} (${summary[s].due_count} từ)`,
-        icon: "bell",
-          cls: "btn-amber",
-          onClick: () => startTrainer({ sourceType: "review", stage: s, reviewAll: false })
-        })),
+        { label: "Ôn ngay", icon: "bell", cls: "btn-amber", onClick: () => onClickReviewStage("all") },
         { label: "Để sau", cls: "btn-outline" }
+      ]
+    });
+  }
+
+  function openDictationModal() {
+    const deckId = global.LexStorage.getState().active_deck_id;
+    const learned = deckId ? global.LexSRS.getSessionWords(deckId, "learned").words : [];
+    const today = learned.length ? global.LexSRS.getSessionWords(deckId, "today").words : [];
+    const mistakes = getMistakes();
+    if (!learned.length && !mistakes.length) {
+      showToast("Hãy học vài từ trước rồi quay lại luyện nghe nhé!", "info");
+      return;
+    }
+    const option = (label, icon, cls, words) => ({
+      label: `${label} (${Math.min(words.length, REVIEW_BATCH_SIZE)} từ)`,
+      icon,
+      cls,
+      onClick: () => startTrainer({ sourceType: "dictation", words })
+    });
+    openModal({
+      title: "Nghe & gõ lại",
+      icon: "headphones",
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Nghe phát âm rồi gõ lại từ. Nghe lại bằng <code>Ctrl + Space</code>, gợi ý chữ cái bằng <code>Tab</code>. Bài này không làm thay đổi lịch ôn.</p>`,
+      actions: [
+        ...(today.length ? [option("Từ học gần nhất", "calendar", "btn-primary", today)] : []),
+        ...(learned.length ? [option("Ngẫu nhiên từ đã học", "library", "btn-success", learned)] : []),
+        ...(mistakes.length ? [option("Từ hay sai", "alert", "btn-amber", mistakes)] : []),
+        { label: "Đóng", cls: "btn-outline" }
       ]
     });
   }
@@ -2400,6 +2504,12 @@
               </select>
             </div>
 
+            <div class="field-group">
+              <label>Mức nhớ mục tiêu (FSRS): <span id="ps-retention-val">${Math.round((s.fsrsRetention || 0.9) * 100)}%</span></label>
+              <input id="ps-retention" type="range" min="80" max="95" value="${Math.round((s.fsrsRetention || 0.9) * 100)}" />
+              <small style="color:var(--text-muted);">Cao hơn: nhớ chắc hơn nhưng phải ôn nhiều hơn. Áp dụng từ lần ôn tiếp theo.</small>
+            </div>
+
             <div class="setup-config-box" style="display:flex;flex-direction:column;gap:10px;">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
                 <input id="ps-autospeak" type="checkbox" ${s.autoSpeak ? "checked" : ""} /> Tự phát âm khi lật thẻ / trả lời đúng
@@ -2513,6 +2623,10 @@
       $("ps-sfx").onchange = (e) => updateLive({ soundFx: e.target.checked });
       if ($("ps-skip-fc")) $("ps-skip-fc").onchange = (e) => updateLive({ skipFlashcard: e.target.checked });
 
+      $("ps-retention").oninput = (e) => {
+        $("ps-retention-val").textContent = `${e.target.value}%`;
+        updateLive({ fsrsRetention: Number(e.target.value) / 100 });
+      };
       $("ps-tts-rate").oninput = (e) => {
         const rate = Number(e.target.value) / 100;
         $("ps-tts-rate-val").textContent = `${rate.toFixed(2)}x`;
@@ -2594,6 +2708,8 @@
         return;
       }
       const deckId = file.name.replace(/\.(apkg|txt|tsv|xlsx|xls)$/i, ".csv");
+      const mediaCount = await global.LexParsers.storeWordMedia(deckId, words);
+      global.LexSRS.refreshCardContent(words);
       const state = global.LexStorage.getState();
       state.decks[deckId] = {
         id: deckId,
@@ -2608,7 +2724,8 @@
       }
       global.LexStorage.saveState(true);
       hideVocabSourceBanner();
-      showToast(`Đã nạp ${words.length} từ vào bộ "${deckId}"!`, "success");
+      const mediaNote = mediaCount ? ` (kèm ${mediaCount} file âm thanh/ảnh)` : "";
+      showToast(`Đã nạp ${words.length} từ${mediaNote} vào bộ "${deckId}"!`, "success");
       startTrainer({ sourceType: "deck", deckId, studyMode: "daily" });
     } catch (err) {
       showToast(`Lỗi đọc file từ vựng: ${err.message}`, "error", 4500);
@@ -3167,12 +3284,11 @@
 
   function renderRelSrsBadges() {
     const summary = global.LexSRS.getRelReviewSummary(relMode);
-    let totalDue = 0;
-    REVIEW_STAGES.forEach((stage) => {
+    const totalDue = summary.all.due_count;
+    ["all", ...REVIEW_STAGES].forEach((stage) => {
       const card = $(`rel-srs-card-${stage}`);
       const sub = $(`rel-srs-sub-${stage}`);
       const info = summary[stage];
-      totalDue += info.due_count || 0;
       if (!card || !sub) return;
       card.classList.remove("due", "waiting");
       if (info.count === 0) {
@@ -3726,7 +3842,8 @@
     if (resumeSession) {
       relSourceType = resumeSession.sourceType || "daily";
       relStudyMode = resumeSession.studyMode || "daily";
-      relStage = resumeSession.stage || null;
+      // Phiên lưu từ bản cũ còn mang tên mốc 30min/1day/...
+      relStage = resumeSession.stage ? (STAGE_LABELS[resumeSession.stage] ? resumeSession.stage : "all") : null;
       relQueue = (resumeSession.queue || []).slice();
       relTotalSession = resumeSession.totalSession || relQueue.length;
       relCorrect = resumeSession.correct || 0;
@@ -3749,10 +3866,7 @@
           return;
         }
       } else if (sourceType === "review" && stage) {
-        let items = global.LexSRS.getRelStageItems(relMode, stage, !reviewAll);
-        if (!items.length && !reviewAll) {
-          items = global.LexSRS.getRelStageItems(relMode, stage, false);
-        }
+        const items = global.LexSRS.getRelStageItems(relMode, stage, !reviewAll).slice(0, REVIEW_BATCH_SIZE);
         if (!items.length) {
           showToast("Không có câu nào trong chặng ôn tập này!", "info");
           return;
@@ -3867,22 +3981,23 @@
         global.LexSRS.removeRelMistake(relMode, item);
       } else if (relSourceType === "review" && relStage) {
         if (!relFailedKeys.has(item.key)) {
-          global.LexSRS.promoteRelReviewItem(relMode, relStage, item);
+          global.LexSRS.gradeRelReviewItem(relMode, item, RATING.GOOD);
         }
       } else if (relSourceType === "daily" && (relStudyMode === "daily" || relStudyMode === "all")) {
         global.LexSRS.markRelLearned(relMode, item);
-        global.LexSRS.addRelItemsToReview(relMode, [item]);
+        global.LexSRS.addRelItemsToReview(relMode, [item], relFailedKeys.has(item.key) ? RATING.AGAIN : RATING.GOOD);
       }
     } else {
       relWrong++;
+      const firstMiss = !relFailedKeys.has(item.key);
       relFailedKeys.add(item.key);
       $("rel-result-line").textContent = `✘ Sai rồi → Đáp án: ${relCurrent.ansWord}  (Enter / Space để tiếp tục)`;
       $("rel-result-line").className = "feedback-line err";
       speakEnglish(relCurrent.ansWord, null, false);
 
       global.LexSRS.addRelMistake(relMode, item);
-      if (relSourceType === "review" && relStage) {
-        global.LexSRS.demoteRelReviewItem(relMode, relStage, item);
+      if (relSourceType === "review" && firstMiss) {
+        global.LexSRS.gradeRelReviewItem(relMode, item, RATING.AGAIN);
       }
       relQueue.push(item);
     }
@@ -3962,6 +4077,15 @@
 
     const actBox = $("rel-comp-actions");
     actBox.innerHTML = "";
+
+    const relDueLeft = global.LexSRS.getRelReviewSummary(relMode).all.due_count;
+    if (relDueLeft > 0) {
+      const btnDue = document.createElement("button");
+      btnDue.className = "btn btn-amber btn-lg";
+      btnDue.innerHTML = `${ico("bell")}<span>Ôn hôm nay: còn ${relDueLeft} câu đến hạn</span>`;
+      btnDue.onclick = () => onClickRelReviewStage("all");
+      actBox.appendChild(btnDue);
+    }
 
     if (relItemsPool.length) {
       const btnExtra = document.createElement("button");
@@ -4107,7 +4231,7 @@
   function onClickRelReviewStage(stage) {
     const summary = global.LexSRS.getRelReviewSummary(relMode)[stage];
     if (!summary || summary.count === 0) {
-      showToast(`Chặng ${STAGE_LABELS[stage]} chưa có câu nào!`, "info");
+      showToast(stage === "all" ? "Chưa có câu nào trong lịch ôn. Hãy luyện câu mới trước nhé!" : `Nhóm "${STAGE_LABELS[stage]}" chưa có câu nào!`, "info");
       return;
     }
     if (summary.due_count > 0) {
@@ -4119,12 +4243,12 @@
       title: "Ôn tập sớm",
         icon: "clock",
       bodyHtml: `<p style="color:var(--text-muted);font-size:0.92rem;">
-        Các câu trong mốc <strong>${STAGE_LABELS[stage]}</strong> (${remain} mới đến hạn).<br><br>
-        Bạn có muốn ôn sớm toàn bộ <strong>${summary.count} câu</strong> này không?
+        ${stage === "all" ? "Hôm nay không còn câu nào đến hạn" : `Nhóm <strong>${STAGE_LABELS[stage]}</strong> chưa có câu đến hạn`} (${remain}).<br><br>
+        Bạn có muốn ôn sớm <strong>${Math.min(summary.count, REVIEW_BATCH_SIZE)} câu dễ quên nhất</strong> không?
       </p>`,
       actions: [
         {
-          label: `Ôn sớm ${summary.count} câu`,
+          label: `Ôn sớm ${Math.min(summary.count, REVIEW_BATCH_SIZE)} câu`,
           cls: "btn-primary",
           onClick: () => startRelationSession({ sourceType: "review", stage, reviewAll: true })
         },
@@ -5905,7 +6029,7 @@ QUY TẮC BẮT BUỘC:
     const activeId = state.active_deck_id;
     const dStats = activeId ? getDeckStats(activeId) : { learned: 0, total: 0 };
     const summary = getReviewSummary();
-    const srsTotal = REVIEW_STAGES.reduce((sum, s) => sum + (summary[s].count || 0), 0);
+    const srsTotal = summary.all.count;
 
     $("stat-learned-total").textContent = `${dStats.learned}`;
     $("stat-srs-total").textContent = `${srsTotal}`;
@@ -6322,7 +6446,8 @@ QUY TẮC BẮT BUỘC:
     };
 
     // SRS stage cards
-    REVIEW_STAGES.forEach((stage) => {
+    $("btn-dictation").onclick = openDictationModal;
+    ["all", ...REVIEW_STAGES].forEach((stage) => {
       $(`srs-card-${stage}`).onclick = () => onClickReviewStage(stage);
     });
     $("srs-card-mistake").onclick = () => {
@@ -6448,9 +6573,12 @@ QUY TẮC BẮT BUỘC:
     $("flashcard-el").onclick = onFlashcardAction;
     $("btn-fc-action").onclick = onFlashcardAction;
     if ($("btn-fc-skip")) $("btn-fc-skip").onclick = onSkipFlashcard;
-    $("btn-speak-front").onclick = (e) => speakEnglish(trainer?.current?.en, e);
-    $("btn-speak-back").onclick = (e) => speakEnglish(trainer?.current?.example || trainer?.current?.en, e);
-    $("btn-speak-mc").onclick = (e) => speakEnglish(trainer?.current?.en, e);
+    $("btn-speak-front").onclick = (e) => speakCurrentWord(e);
+    $("btn-speak-back").onclick = (e) => {
+      if (trainer?.current?.example) speakEnglish(trainer.current.example, e);
+      else speakCurrentWord(e);
+    };
+    $("btn-speak-mc").onclick = (e) => speakCurrentWord(e);
     if ($("btn-dict-front")) $("btn-dict-front").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
     if ($("btn-dict-back")) $("btn-dict-back").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
     if ($("btn-dict-mc")) $("btn-dict-mc").onclick = (e) => openDictionaryModal(trainer?.current?.en, e);
@@ -6461,7 +6589,7 @@ QUY TẮC BẮT BUỘC:
     if ($("btn-typing-hint")) $("btn-typing-hint").onclick = revealTypingHint;
     if ($("btn-typing-speak")) {
       $("btn-typing-speak").onclick = () => {
-        if (trainer?.current) speakEnglish(trainer.current.en);
+        speakCurrentWord();
         const inp = $("typing-input");
         if (inp) inp.focus();
       };
@@ -6684,7 +6812,7 @@ QUY TẮC BẮT BUỘC:
     $("btn-quiz-stop").onclick = finishQuizSession;
 
     // Synonyms & Antonyms Tab
-    REVIEW_STAGES.forEach((stage) => {
+    ["all", ...REVIEW_STAGES].forEach((stage) => {
       $(`rel-srs-card-${stage}`).onclick = () => onClickRelReviewStage(stage);
     });
     $("rel-srs-card-mistake").onclick = () => {
@@ -6875,17 +7003,10 @@ QUY TẮC BẮT BUỘC:
     // Stats Tab extra controls
     $("btn-stats-save-log").onclick = handleSaveLogClick;
     $("btn-stats-export-srs").onclick = () => {
-      const state = global.LexStorage.getState();
-      const allSrs = [];
-      REVIEW_STAGES.forEach((s) => {
-        (state.reviews[s] || []).forEach((w) => {
-          allSrs.push(Object.assign({}, w, { stage: s }));
-        });
-      });
       global.LexStorage.downloadCsvFile(
         "lexflow_srs_words.csv",
-        ["word", "type", "meaning", "example", "translate_example", "stage"],
-        allSrs
+        ["word", "type", "meaning", "example", "translate_example", "stage", "due", "stability_days", "difficulty", "lapses"],
+        global.LexSRS.getSrsExportRows()
       );
       showToast("Đã xuất danh sách từ đang ôn SRS!", "success");
     };
@@ -6912,7 +7033,7 @@ QUY TẮC BẮT BUỘC:
         activeTab === "learn" &&
         !sessionCompleted &&
         trainer &&
-        trainer.currentStyle === "typing_en" &&
+        trainer.currentStyle === "typing" &&
         !waitingForNext &&
         document.activeElement === $("typing-input")
       ) {
@@ -7000,6 +7121,12 @@ QUY TẮC BẮT BUỘC:
 
       if (activeTab !== "learn" || sessionCompleted || !trainer) return;
 
+      if (e.code === "Space" && e.ctrlKey && trainer.isDictation) {
+        e.preventDefault();
+        speakCurrentWord();
+        return;
+      }
+
       if (e.key === " " || e.code === "Space") {
         if (isInput && !waitingForNext) return;
         if (trainer.currentStyle === "flashcard") {
@@ -7030,7 +7157,7 @@ QUY TẮC BẮT BUỘC:
           }
         }
       } else if ((e.key === "r" || e.key === "R") && !isInput) {
-        if (trainer.current) speakEnglish(trainer.current.en);
+        speakCurrentWord();
       }
     });
 
@@ -7146,5 +7273,16 @@ QUY TẮC BẮT BUỘC:
     setTimeout(checkDueOnStartup, 400);
   }
 
+  // Cài như ứng dụng & mở offline: chỉ có khi chạy qua http(s), mở bằng file:// thì bỏ qua
+  function setupPwa() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = "manifest.webmanifest";
+    document.head.appendChild(link);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
   document.addEventListener("DOMContentLoaded", bootstrap);
+  document.addEventListener("DOMContentLoaded", setupPwa);
 })(window);

@@ -13,6 +13,26 @@
     phrase: "phr", idiom: "idiom", expression: "exp"
   };
 
+  // Thư viện nặng (~2,3 MB) chỉ nạp khi thật sự mở file Excel / Anki
+  const _libPromises = {};
+  function loadLib(globalName, src) {
+    if (global[globalName]) return Promise.resolve();
+    if (!_libPromises[src]) {
+      _libPromises[src] = new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = src;
+        el.onload = () => resolve();
+        el.onerror = () => {
+          delete _libPromises[src];
+          el.remove();
+          reject(new Error(`Không nạp được thư viện ${src}`));
+        };
+        document.head.appendChild(el);
+      });
+    }
+    return _libPromises[src];
+  }
+
   function isVietnamese(text) {
     return VI_CHARS_REGEX.test(text || "");
   }
@@ -195,6 +215,7 @@
   }
 
   async function parseSpreadsheetArrayBuffer(buffer) {
+    await loadLib("XLSX", "libs/xlsx.full.min.js");
     if (!global.XLSX) {
       throw new Error("Thư viện đọc Excel (SheetJS) chưa được nạp.");
     }
@@ -207,6 +228,7 @@
 
   let _sqlPromise = null;
   async function getSqlEngine() {
+    await loadLib("initSqlJs", "libs/sql-asm.js");
     if (!global.initSqlJs) {
       throw new Error("Thư viện SQLite (sql-asm.js) chưa được nạp.");
     }
@@ -299,7 +321,145 @@
     };
   }
 
+  // ── Âm thanh & ảnh trong .apkg ────────────────────────────
+  // Danh sách từ → Map(tên file → hàm đọc Blob). Để ngoài mảng từ để không bị lưu vào state.
+  const _mediaByWords = new WeakMap();
+
+  const MEDIA_MIME = {
+    mp3: "audio/mpeg", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", wav: "audio/wav",
+    m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", webm: "audio/webm",
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
+    avif: "image/avif", bmp: "image/bmp"
+  };
+
+  // Anki mới: danh mục media là protobuf MediaEntries { repeated MediaEntry { name = 1; ... } = 1 }
+  function readMediaEntryNames(bytes) {
+    let pos = 0;
+    const varint = () => {
+      let value = 0;
+      let mul = 1;
+      while (pos < bytes.length) {
+        const b = bytes[pos++];
+        value += (b & 0x7f) * mul;
+        if (b < 0x80) break;
+        mul *= 128;
+      }
+      return value;
+    };
+    const readFields = (end, onBytes) => {
+      while (pos < end) {
+        const tag = varint();
+        const wire = tag & 7;
+        if (wire === 0) varint();
+        else if (wire === 1) pos += 8;
+        else if (wire === 5) pos += 4;
+        else if (wire === 2) {
+          const len = varint();
+          const stop = pos + len;
+          onBytes(tag >>> 3, stop);
+          pos = stop;
+        } else throw new Error("Danh mục media không hợp lệ");
+      }
+    };
+    const names = [];
+    readFields(bytes.length, (field, stop) => {
+      if (field !== 1) return;
+      let name = "";
+      readFields(stop, (sub, subStop) => {
+        if (sub === 1) name = new TextDecoder().decode(bytes.subarray(pos, subStop));
+      });
+      names.push(name);
+    });
+    return names;
+  }
+
+  async function readApkgMedia(zip) {
+    const loaders = new Map();
+    const index = zip.file("media");
+    if (!index) return loaders;
+    const isZstd = (b) => b.length > 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
+    try {
+      const raw = await index.async("uint8array");
+      const entries = isZstd(raw)
+        ? readMediaEntryNames(global.fzstd.decompress(raw)).map((name, i) => [String(i), name])
+        : Object.entries(JSON.parse(new TextDecoder().decode(raw)));
+      for (const [zipName, name] of entries) {
+        const entry = zip.file(zipName);
+        const mime = MEDIA_MIME[String(name).split(".").pop().toLowerCase()];
+        if (!entry || !mime) continue;
+        loaders.set(name.normalize("NFC"), async () => {
+          const data = await entry.async("uint8array");
+          return new Blob([isZstd(data) ? global.fzstd.decompress(data) : data], { type: mime });
+        });
+      }
+    } catch (err) {
+      console.warn("Không đọc được media trong .apkg:", err);
+    }
+    return loaders;
+  }
+
+  // Ưu tiên media của chính từ vựng, bỏ qua media thuộc câu ví dụ
+  function findNoteMedia(flds, fieldNames, loaders) {
+    const out = {};
+    if (!loaders.size) return out;
+    const isExample = (i) => /ví dụ|example|sentence/.test(fieldNames[i] || "");
+    const decode = (n) => {
+      const ta = document.createElement("textarea");
+      ta.innerHTML = n;
+      let name = ta.value;
+      if (!loaders.has(name.normalize("NFC"))) {
+        try { name = decodeURIComponent(name); } catch (_) {}
+      }
+      return name.normalize("NFC");
+    };
+    String(flds || "").split("\x1f").forEach((raw, i) => {
+      if (isExample(i)) return;
+      const snd = /\[sound:([^\]]+)\]/.exec(raw);
+      const img = /<img[^>]+src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(raw);
+      if (snd && !out.audio && loaders.has(decode(snd[1]))) out.audio = decode(snd[1]);
+      const src = img && decode(img[1] || img[2] || img[3]);
+      if (src && !out.image && loaders.has(src)) out.image = src;
+    });
+    return out;
+  }
+
+  /** Lưu media mà các từ đang dùng rồi đổi tên file thành khóa "<deckId>::<tên>". Trả về số file đã lưu. */
+  async function storeWordMedia(deckId, words) {
+    const loaders = _mediaByWords.get(words);
+    _mediaByWords.delete(words);
+    if (!loaders) return 0;
+    const storage = global.LexStorage;
+    const names = Array.from(new Set(words.flatMap((w) => [w.audio, w.image]).filter(Boolean)));
+    const saved = new Set();
+    await storage.removeDeckMedia(deckId);
+    try {
+      for (let i = 0; i < names.length; i += 50) {
+        const chunk = names.slice(i, i + 50);
+        const batch = [];
+        for (const name of chunk) {
+          try {
+            batch.push([`${deckId}::${name}`, await loaders.get(name)()]);
+          } catch (_) {} // file media hỏng: bỏ qua, từ đó dùng giọng đọc máy
+        }
+        await storage.putMediaBatch(batch);
+        batch.forEach(([key]) => saved.add(key));
+      }
+    } catch (err) {
+      console.warn("Không lưu hết media Anki:", err);
+    }
+    for (const w of words) {
+      for (const field of ["audio", "image"]) {
+        if (!w[field]) continue;
+        const key = `${deckId}::${w[field]}`;
+        if (saved.has(key)) w[field] = key;
+        else delete w[field];
+      }
+    }
+    return saved.size;
+  }
+
   async function parseApkgBuffer(arrayBuffer) {
+    await loadLib("JSZip", "libs/jszip.min.js");
     if (!global.JSZip) {
       throw new Error("Thư viện JSZip chưa được nạp.");
     }
@@ -309,6 +469,7 @@
     // Prefer collection.anki21b (modern Anki 23.10+) because such .apkg files
     // also include a 1-card stub collection.anki2 ("Please update Anki").
     if (zip.file("collection.anki21b")) {
+      await loadLib("fzstd", "libs/fzstd.min.js");
       if (!global.fzstd) {
         throw new Error("File Anki dùng nén zstd nhưng thiếu thư viện fzstd.");
       }
@@ -322,6 +483,7 @@
       throw new Error("Không tìm thấy cơ sở dữ liệu collection.anki trong file .apkg");
     }
 
+    const media = await readApkgMedia(zip);
     const SQL = await getSqlEngine();
     const dbObj = { db: new SQL.Database(dbBytes) };
 
@@ -389,7 +551,8 @@
       if (isVocabCard) vocabCand++;
       else if (f0.includes(" ") && f1.includes(" ") && f0.length > 10 && f1.length > 10) sentenceCand++;
 
-      cleanedNotes.push({ nid, mid, parts, isVocabCard });
+      const noteMedia = findNoteMedia(flds, modelFieldNames[mid] || [], media);
+      cleanedNotes.push({ nid, mid, parts, isVocabCard, noteMedia });
     }
 
     const hasPairedExamples = vocabCand >= 10 && sentenceCand >= 10;
@@ -409,7 +572,7 @@
           const meaningLines = lines.slice(1).filter((l) => !(l.startsWith("/") && l.endsWith("/")));
           const meaning = meaningLines.length ? meaningLines.join(", ") : f0;
 
-          currVocab = { word, type: pos, meaning, example: "", translate_example: "" };
+          currVocab = { word, type: pos, meaning, example: "", translate_example: "", ...note.noteMedia };
           results.push(currVocab);
         } else if (currVocab && !currVocab.example) {
           if (isVietnamese(f0) && !isVietnamese(f1)) {
@@ -467,7 +630,8 @@
             type: pos.trim(),
             meaning: meaning.trim(),
             example: ex.trim(),
-            translate_example: exVi.trim()
+            translate_example: exVi.trim(),
+            ...note.noteMedia
           });
         }
       }
@@ -484,6 +648,7 @@
         unique.push(item);
       }
     }
+    _mediaByWords.set(unique, media);
     return unique;
   }
 
@@ -595,6 +760,7 @@
 
   global.LexParsers = {
     parseVocabFile,
+    storeWordMedia,
     parseQuizFile,
     parseRelationFile,
     parseDelimitedText,
