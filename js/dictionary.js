@@ -200,6 +200,10 @@
     _activeAudio = null;
   }
 
+  function isAudioPlaying() {
+    return Boolean(_activeAudio && !_activeAudio.paused && !_activeAudio.ended && !_activeAudio.error);
+  }
+
   // Phát một file; trả về phần tử audio khi đã bắt đầu phát, null nếu lỗi / quá lâu
   async function startAudio(url, rate) {
     stopAudio();
@@ -367,6 +371,7 @@
     lookup,
     translateWithGoogle,
     stopAudio,
+    isAudioPlaying,
     playAudioUrl,
     speakWithGoogle,
     trySpeakWithDictAudio

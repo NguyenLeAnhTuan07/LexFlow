@@ -1,6 +1,6 @@
 /**
  * app.js — LexFlow Pure Web UI Controller
- * Connects IndexedDB + Method B Save/Restore Log, Item-Level SRS, 3-Step Reflex Trainer,
+ * Connects IndexedDB + Method B Save/Restore Log, Item-Level SRS, 4-Step Reflex Trainer,
  * Quiz Mode, Vocab/Quiz Editors, and 7-Day Stats & Log Viewer.
  */
 (function (global) {
@@ -309,8 +309,34 @@
   // Người học bấm nghe: ở bước gõ Việt ➔ Anh, nghe từ là đã được nhắc bài
   function speakCurrentWord(e) {
     if (!trainer || !trainer.current) return;
-    if (trainer.currentStyle === "typing" && !trainer.isDictation && !waitingForNext) trainer.markAssisted();
+    if (trainer.step === STEP_TYPING_EN && !waitingForNext) trainer.markAssisted();
     speakWord(trainer.current, e);
+  }
+
+  // Mỗi lượt câu hỏi tự đọc từ đúng một lần. Trả về false nếu chưa phát được (sẽ thử lại lúc trả lời).
+  let autoSpokenWord = null;
+  async function autoSpeakCurrent() {
+    const word = trainer && trainer.current;
+    if (!word || autoSpokenWord === word) return true;
+    if (trainer.step !== STEP_DICTATION && !getSettings().autoSpeak) return true;
+    // Trình duyệt chặn âm thanh khi người dùng chưa chạm vào trang (thẻ đầu tiên lúc vừa mở)
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
+    autoSpokenWord = word;
+    const played = await speakWord(word);
+    if (!played && autoSpokenWord === word) autoSpokenWord = null;
+    return played;
+  }
+
+  // Chờ hết thời gian xem đáp án, và chờ đọc xong từ (tối đa thêm 4 giây) rồi mới qua câu
+  function scheduleAutoNext(delay) {
+    if (delay === null) return;
+    const deadline = Date.now() + delay + 4000;
+    const tick = () => {
+      const speaking = global.LexDict.isAudioPlaying() || Boolean(global.speechSynthesis && global.speechSynthesis.speaking);
+      if (speaking && Date.now() < deadline) autoNextTimer = setTimeout(tick, 100);
+      else nextQuestion();
+    };
+    autoNextTimer = setTimeout(tick, delay);
   }
 
   function getAutoNextDelay(isCorrect) {
@@ -1618,9 +1644,9 @@
 
   function updateStepBadges(step) {
     document.querySelectorAll("#tab-learn .step-badges > *").forEach((el) => {
-      el.classList.toggle("hidden", (el.id === "step-badge-dictation") !== (step === STEP_DICTATION));
+      el.classList.toggle("hidden", (el.id === "step-badge-dictation") !== Boolean(trainer && trainer.isDictation));
     });
-    [1, 2, 3].forEach((n) => {
+    [1, 2, 3, 4].forEach((n) => {
       const el = $(`step-badge-${n}`);
       el.classList.remove("active", "done");
       if (n < step) el.classList.add("done");
@@ -1739,7 +1765,7 @@
     }
     if (word.action === "STEP_CHANGED") {
       updateStepBadges(word.newStep);
-      showToast(`Chuyển sang Bước ${word.newStep}/3!`, "info", 1800);
+      showToast(`Chuyển sang Bước ${word.newStep}/4!`, "info", 1800);
       word = trainer.nextWord();
       if (!word) {
         showCompletionView();
@@ -1775,6 +1801,7 @@
       $("btn-fc-action").innerHTML = `<span>Lật thẻ</span><kbd class="kbd-hint">Space</kbd>`;
       $("btn-fc-action").className = "btn btn-primary btn-lg";
       $("flashcard-view").classList.remove("hidden");
+      autoSpeakCurrent();
     } else if (trainer.currentStyle === "multiple_choice") {
       $("direction-banner").textContent = "Chọn nghĩa đúng";
       const q = trainer.getQuestion();
@@ -1792,9 +1819,10 @@
         grid.appendChild(b);
       });
       $("mc-view").classList.remove("hidden");
+      autoSpeakCurrent();
     } else {
-      const isDictation = trainer.isDictation;
-      $("direction-banner").textContent = isDictation ? "Nghe và gõ lại từ tiếng Anh" : "Gõ từ tiếng Anh";
+      const isListening = trainer.step === STEP_DICTATION;
+      $("direction-banner").textContent = isListening ? "Nghe và gõ lại từ tiếng Anh" : "Gõ từ tiếng Anh";
       typingHintLevel = 0;
       typingNearUsed = false;
       const hintEl = $("typing-hint-display");
@@ -1803,15 +1831,16 @@
         hintEl.classList.add("hidden");
       }
       const q = trainer.getQuestion();
-      if (isDictation) {
+      if (isListening) {
         $("typing-prompt-word").innerHTML =
           `<button type="button" class="dictation-play" title="Nghe lại (Ctrl + Space)" aria-label="Nghe lại">${ico("headphones")}</button>`;
         $("typing-prompt-word").firstElementChild.onclick = () => {
           speakCurrentWord();
           $("typing-input").focus();
         };
-        speakWord(word).then((played) => {
+        autoSpeakCurrent().then((played) => {
           if (!played && trainer && trainer.current === word) {
+            $("typing-prompt-word").append(document.createElement("br"), word.vi); // không nghe được thì hiện nghĩa để vẫn làm tiếp
             showToast("Không phát được âm thanh. Hãy kiểm tra kết nối mạng.", "warn", 5000);
           }
         });
@@ -1872,7 +1901,7 @@
       $("flashcard-el").classList.add("flipped");
       $("btn-fc-action").innerHTML = `<span>Tiếp theo →</span><kbd class="kbd-hint">Space</kbd>`;
       $("btn-fc-action").className = "btn btn-success btn-lg";
-      speakWord(trainer.current, null, false);
+      autoSpeakCurrent();
     } else {
       fcFlipped = false;
       trainer.checkAnswer("seen");
@@ -1909,10 +1938,10 @@
     });
 
     playSfx(isCorrect ? "correct" : "wrong");
+    autoSpeakCurrent();
     if (isCorrect) {
       $("feedback-line").textContent = "✔ Chính xác! (Enter / Space để qua nhanh)";
       $("feedback-line").className = "feedback-line ok";
-      speakWord(word, null, false);
     } else {
       $("feedback-line").textContent = `✘ Sai rồi → Đáp án: ${word.vi}  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line err";
@@ -1925,7 +1954,7 @@
     renderSrsBadges();
     renderDeckBar();
     const delay = getAutoNextDelay(isCorrect);
-    if (delay !== null) autoNextTimer = setTimeout(nextQuestion, delay);
+    scheduleAutoNext(delay);
   }
 
   function onTypingSubmit() {
@@ -1954,17 +1983,16 @@
     input.disabled = true;
 
     playSfx(isCorrect ? "correct" : "wrong");
+    autoSpeakCurrent();
     if (isCorrect) {
       $("feedback-line").textContent = `✔ Chính xác! "${q.answer}"  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line ok";
-      speakWord(word, null, false);
     } else {
       $("feedback-line").textContent = `✘ Chưa đúng → Đáp án: ${q.answer}  (Enter / Space để tiếp tục)`;
       $("feedback-line").className = "feedback-line err";
-      speakWord(word, null, false);
     }
 
-    if (trainer.isDictation) {
+    if (trainer.step === STEP_DICTATION) {
       $("example-note").textContent = `${word.en}: ${word.vi}`;
     } else if (word.example) {
       $("example-note").textContent = `${word.example}${word.translate_example ? " — " + word.translate_example : ""}`;
@@ -1974,7 +2002,7 @@
     renderSrsBadges();
     renderDeckBar();
     const delay = getAutoNextDelay(isCorrect);
-    if (delay !== null) autoNextTimer = setTimeout(nextQuestion, delay);
+    scheduleAutoNext(delay);
   }
 
   function showCompletionView() {
@@ -2018,8 +2046,9 @@
 
     if (trainer && trainer.sourceType === "review" && trainer.stage) {
       msg = `Hoàn thành phiên ôn!\n` +
-        `✔ ${trainer.passedWords.length} từ nhớ được, đã hẹn lịch xa hơn` +
-        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ quên, ôn lại sau 10 phút.` : ".");
+        `✔ ${trainer.passedWords.length} từ nhớ được, đã hẹn lịch ôn tiếp` +
+        (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ quên, ôn lại sau 10 phút` : "") +
+        (trainer.getHeldCount() ? ` · ${trainer.getHeldCount()} từ sai bước 4, giữ nguyên mốc` : "") + ".";
     } else if (trainer && trainer.sourceType === "dictation") {
       msg = `Hoàn thành phiên nghe & gõ!\n✔ ${trainer.passedWords.length} từ đúng ngay lần đầu` +
         (trainer.failedWords.length ? ` · ${trainer.failedWords.length} từ cần nghe lại.` : ".");
@@ -2124,7 +2153,7 @@
     openModal({
       title: "Chọn chế độ ôn tập",
       icon: "repeat",
-      bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Ôn lại từ vựng trong bộ <strong>${escapeHtml(deckId)}</strong> theo lộ trình 3 bước:</p>`,
+      bodyHtml: `<p style="color:var(--text-muted);font-size:0.9rem;">Ôn lại từ vựng trong bộ <strong>${escapeHtml(deckId)}</strong> theo lộ trình 4 bước:</p>`,
       actions: [
         ...(todayInfo.words.length > 0
           ? [{
@@ -2507,12 +2536,12 @@
             <div class="field-group">
               <label>Mức nhớ mục tiêu (FSRS): <span id="ps-retention-val">${Math.round((s.fsrsRetention || 0.9) * 100)}%</span></label>
               <input id="ps-retention" type="range" min="80" max="95" value="${Math.round((s.fsrsRetention || 0.9) * 100)}" />
-              <small style="color:var(--text-muted);">Cao hơn: nhớ chắc hơn nhưng phải ôn nhiều hơn. Áp dụng từ lần ôn tiếp theo.</small>
+              <small style="color:var(--text-muted);">Cao hơn: nhớ chắc hơn nhưng phải ôn nhiều hơn. Chỉ áp dụng cho từ đã qua mốc 7 ngày.</small>
             </div>
 
             <div class="setup-config-box" style="display:flex;flex-direction:column;gap:10px;">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
-                <input id="ps-autospeak" type="checkbox" ${s.autoSpeak ? "checked" : ""} /> Tự phát âm khi lật thẻ / trả lời đúng
+                <input id="ps-autospeak" type="checkbox" ${s.autoSpeak ? "checked" : ""} /> Tự đọc từ một lần ở mỗi bước học
               </label>
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
                 <input id="ps-sfx" type="checkbox" ${s.soundFx ? "checked" : ""} /> Âm thanh phản hồi (Đúng / Sai)
@@ -7121,7 +7150,7 @@ QUY TẮC BẮT BUỘC:
 
       if (activeTab !== "learn" || sessionCompleted || !trainer) return;
 
-      if (e.code === "Space" && e.ctrlKey && trainer.isDictation) {
+      if (e.code === "Space" && e.ctrlKey && trainer.step === STEP_DICTATION) {
         e.preventDefault();
         speakCurrentWord();
         return;

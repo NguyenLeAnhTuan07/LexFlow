@@ -1,8 +1,8 @@
 /**
  * srs.js — Core LexFlow Algorithms (Ported 1:1 from newword_backend.py)
- * - Item-level Spaced Repetition (FSRS-6, xem fsrs.js)
+ * - Lịch ôn từng từ: SRS tới 7 ngày rồi FSRS-6 (xem fsrs.js)
  * - Daily Pacing & Deck Progress Memory
- * - 3-Step Reflex Ladder (Flashcard -> Multiple Choice -> Typing English)
+ * - 4-Step Reflex Ladder (Flashcard -> Multiple Choice -> Typing English -> Listen & Type)
  * - Smart answer matching & session log recording
  */
 (function (global) {
@@ -11,14 +11,15 @@
   const FSRS = global.LexFSRS;
   const { RATING } = FSRS;
 
-  // Nhóm hiển thị theo độ bền trí nhớ; "all" = mọi thẻ, dùng cho nút "Ôn hôm nay"
-  const REVIEW_STAGES = ["learning", "short", "medium", "long"];
+  // Nhóm hiển thị theo mốc; "all" = mọi thẻ, dùng cho nút "Ôn hôm nay"
+  const REVIEW_STAGES = ["learning", "d1", "d3", "d7", "fsrs"];
   const STAGE_LABELS = {
     all: "Ôn hôm nay",
     learning: "Đang học",
-    short: "Mới nhớ",
-    medium: "Nhớ khá",
-    long: "Nhớ lâu"
+    d1: "1 ngày",
+    d3: "3 ngày",
+    d7: "7 ngày",
+    fsrs: "Trên 7 ngày (FSRS)"
   };
   const REVIEW_BATCH_SIZE = 20;
 
@@ -31,7 +32,7 @@
     1: "1. Flashcard (Học từ)",
     2: "2. Trắc nghiệm (Anh ➔ Việt)",
     3: "3. Gõ phản xạ (Việt ➔ Anh)",
-    4: "Nghe & gõ lại"
+    4: "4. Nghe & gõ lại"
   };
 
   const DEFAULT_DAILY_LIMIT = 15;
@@ -137,10 +138,7 @@
   }
 
   function stageOfCard(card) {
-    if (card.step !== "review") return "learning";
-    if (card.s < 7) return "short";
-    if (card.s < 30) return "medium";
-    return "long";
+    return card.step === "review" ? REVIEW_STAGES[card.lv] : "learning";
   }
 
   function pickCards(cards, stage, dueOnly) {
@@ -618,7 +616,7 @@
   }
 
   // ============================================================
-  // WORD TRAINER (3-STEP REFLEX LADDER)
+  // WORD TRAINER (4-STEP REFLEX LADDER)
   // ============================================================
 
   class WordTrainer {
@@ -662,7 +660,7 @@
       const skipFc = skipFlashcard !== null
         ? Boolean(skipFlashcard)
         : sourceType === "review" || Boolean(state.settings && state.settings.skipFlashcard);
-      this.isDictation = sourceType === "dictation";
+      this.isDictation = sourceType === "dictation"; // phiên chỉ có bước nghe & gõ
       this.skippedFlashcard = skipFc;
       this.step = this.isDictation ? STEP_DICTATION : skipFc ? STEP_MC : STEP_FLASHCARD;
       this.words = skipFc ? shuffleArray(this.batchWords) : this.batchWords.slice();
@@ -680,11 +678,17 @@
       this.failedWords = [];
       this.failedKeysInSession = new Set();
       this.assistedKeys = new Set(); // đúng nhưng nhờ gợi ý hoặc sửa lỗi gõ → chấm "Khó"
+      this.listenMissedKeys = new Set(); // sai ở bước 4 của lộ trình → không được lên mốc
       this.logged = false;
     }
 
+    _isLadderStep4() {
+      return this.step === STEP_DICTATION && !this.isDictation;
+    }
+
     markAssisted() {
-      if (this.current) this.assistedKeys.add(deckKeyStr(this.current));
+      if (!this.current || this._isLadderStep4()) return;
+      this.assistedKeys.add(deckKeyStr(this.current));
     }
 
     _ratingFor(key) {
@@ -693,12 +697,41 @@
     }
 
     // Ghi nhận quên từ (chỉ chấm "Quên" một lần mỗi từ trong một phiên)
+    // Sai ở bước 4 không phải là quên nghĩa: chỉ giữ từ ở nguyên mốc, không lùi
     markForgotten() {
       const key = deckKeyStr(this.current);
+      if (this._isLadderStep4()) {
+        this.listenMissedKeys.add(key);
+        return;
+      }
       if (this.failedKeysInSession.has(key)) return;
       this.failedKeysInSession.add(key);
       this.failedWords.push(this.current);
       if (this.sourceType === "review") gradeReviewWord(this.current, RATING.AGAIN);
+    }
+
+    // Qua bước 4 mới xếp lịch. Điểm trí nhớ lấy từ bước 2–3, trước khi được nghe đáp án.
+    _settleWord() {
+      const key = deckKeyStr(this.current);
+      const rating = this._ratingFor(key);
+      const held = this.listenMissedKeys.has(key);
+      if (rating !== RATING.AGAIN && !held) this.passedWords.push(this.current);
+
+      if (this.sourceType === "mistake") {
+        if (!held) removeFromMistake(this.current);
+      } else if (this.sourceType === "review") {
+        if (rating !== RATING.AGAIN && !held) gradeReviewWord(this.current, rating);
+      } else if (this.sourceType === "deck" && this.deckId) {
+        if (this.studyMode !== "learned" && this.studyMode !== "today") {
+          markWordLearned(this.deckId, this.current);
+          addWordsToReview([this.current], rating);
+        }
+      }
+    }
+
+    // Số từ nhớ được nhưng bị giữ mốc vì sai bước 4
+    getHeldCount() {
+      return Array.from(this.listenMissedKeys).filter((k) => !this.failedKeysInSession.has(k)).length;
     }
 
     skipFlashcardStep() {
@@ -729,7 +762,7 @@
       const overallDone = this.skippedFlashcard
         ? Math.max(0, this.step - STEP_MC) * total + this.stepDoneCount
         : (this.step - 1) * total + this.stepDoneCount;
-      const overallTotal = total ? (this.skippedFlashcard ? 2 : 3) * total : 1;
+      const overallTotal = total ? (this.skippedFlashcard ? 3 : 4) * total : 1;
       return {
         step: this.step,
         title: STEP_TITLES[this.step] || "",
@@ -744,7 +777,7 @@
 
     nextWord() {
       if (!this.words.length) {
-        if (this.step < STEP_TYPING_EN) {
+        if (this.step < STEP_DICTATION) {
           this.step++;
           this.words = shuffleArray(this.batchWords);
           this.stepDoneCount = 0;
@@ -857,22 +890,10 @@
         recordStat(true);
         this.stepDoneCount++;
 
-        if (this.step === STEP_DICTATION) {
+        if (this.isDictation) {
           if (!this.failedKeysInSession.has(wKey)) this.passedWords.push(this.current);
-        } else if (this.step === STEP_TYPING_EN) {
-          const rating = this._ratingFor(wKey);
-          if (rating !== RATING.AGAIN) this.passedWords.push(this.current);
-
-          if (this.sourceType === "mistake") {
-            removeFromMistake(this.current);
-          } else if (this.sourceType === "review") {
-            if (rating !== RATING.AGAIN) gradeReviewWord(this.current, rating);
-          } else if (this.sourceType === "deck" && this.deckId) {
-            if (this.studyMode !== "learned" && this.studyMode !== "today") {
-              markWordLearned(this.deckId, this.current);
-              addWordsToReview([this.current], rating);
-            }
-          }
+        } else if (this.step === STEP_DICTATION) {
+          this._settleWord();
         }
         return { isCorrect: true, word: this.current };
       } else {

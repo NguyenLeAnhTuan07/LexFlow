@@ -1,10 +1,15 @@
 /**
- * fsrs.js — FSRS-6 (Free Spaced Repetition Scheduler) chạy 100% offline.
+ * fsrs.js — Lịch ôn kết hợp: SRS mốc cố định tới 7 ngày, sau đó FSRS-6. Chạy 100% offline.
+ *   SRS : 30 phút → 1 ngày → 3 ngày → 7 ngày (quên thì lùi một mốc)
+ *   FSRS: qua mốc 7 ngày, khoảng ôn tính theo trí nhớ của từng từ; quên mà khoảng ôn
+ *         còn từ 7 ngày trở xuống thì từ quay về mốc SRS tương ứng
+ * Độ bền & độ khó được FSRS theo dõi ngay từ đầu, nên lúc chuyển giao đã có sẵn dữ liệu.
  * Công thức & trọng số mặc định theo open-spaced-repetition:
  * https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6
  *
- * Mỗi thẻ: { w, s, d, due, last, step, reps, lapses }
+ * Mỗi thẻ: { w, s, d, lv, due, last, step, reps, lapses }
  *   w = nội dung từ/câu · s = độ bền trí nhớ (ngày) · d = độ khó 1..10
+ *   lv = mốc hiện tại: 0 = 30 phút, 1 = 1 ngày, 2 = 3 ngày, 3 = 7 ngày, 4 = FSRS
  *   due/last = epoch ms · step = "learning" | "review" | "relearning"
  */
 (function (global) {
@@ -27,7 +32,9 @@
   const RELEARNING_STEP_MS = 10 * MIN_MS;
   const MAX_INTERVAL_DAYS = 365;
   const DEFAULT_RETENTION = 0.9;
-  const SRS_VERSION = 2;
+  const SRS_VERSION = 3;
+  const SRS_DAYS = [0, 1, 3, 7]; // theo lv; lv 0 dùng LEARNING_STEP_MS
+  const FSRS_LEVEL = SRS_DAYS.length;
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -103,6 +110,7 @@
       w: content,
       s: m.s,
       d: m.d,
+      lv: 0,
       due: now + LEARNING_STEP_MS,
       last: now,
       step: "learning",
@@ -111,21 +119,41 @@
     };
   }
 
+  function levelForDays(days) {
+    if (days > 7) return FSRS_LEVEL;
+    return days >= 7 ? 3 : days >= 3 ? 2 : 1;
+  }
+
   function gradeCard(card, rating, retention, now = Date.now()) {
     const m = nextState({ s: card.s, d: card.d }, calendarDaysBetween(card.last, now), rating);
     card.s = m.s;
     card.d = m.d;
+    const wasDue = card.due <= now;
     card.last = now;
     card.reps = (card.reps || 0) + 1;
+
     if (rating === RATING.AGAIN) {
       if (card.step === "review") card.lapses = (card.lapses || 0) + 1;
+      const target =
+        card.lv === FSRS_LEVEL ? levelForDays(nextInterval(card.s, retention)) : Math.max(1, card.lv - 1);
+      card.lv = target - 1; // ôn lại đúng thì lên lv + 1 = target
       card.step = card.step === "learning" ? "learning" : "relearning";
       card.due = now + RELEARNING_STEP_MS;
-    } else {
-      card.step = "review";
-      // Đến hạn từ đầu ngày, để "Ôn hôm nay" gom đủ mọi từ của ngày đó
-      card.due = startOfDay(now, fuzzInterval(nextInterval(card.s, retention)));
+      return card;
     }
+
+    if (card.lv < FSRS_LEVEL) {
+      // "Khó" thì giữ mốc; ôn sớm khi chưa đến hạn cũng không được nhảy mốc
+      const stay = card.step === "review" && (rating === RATING.HARD || !wasDue);
+      card.lv = Math.max(1, stay ? card.lv : card.lv + 1);
+    }
+    card.step = "review";
+    const days =
+      card.lv < FSRS_LEVEL
+        ? SRS_DAYS[card.lv]
+        : Math.max(8, fuzzInterval(nextInterval(card.s, retention)));
+    // Đến hạn từ đầu ngày, để "Ôn hôm nay" gom đủ mọi từ của ngày đó
+    card.due = startOfDay(now, days);
     return card;
   }
 
@@ -194,6 +222,16 @@
     return Boolean(x) && typeof x === "object" && !Array.isArray(x);
   }
 
+  // Thẻ chưa có mốc (dữ liệu cũ): suy ra từ khoảng ôn đang chờ, giữ nguyên hạn ôn
+  function assignLevels(cards) {
+    for (const c of Object.values(cards)) {
+      if (Number.isInteger(c.lv)) continue;
+      if (c.step === "learning") c.lv = 0;
+      else if (c.step === "relearning") c.lv = levelForDays(nextInterval(c.s, DEFAULT_RETENTION)) - 1;
+      else c.lv = levelForDays(calendarDaysBetween(c.last, c.due));
+    }
+  }
+
   /** Nâng cấp state tại chỗ. Trả về true nếu vừa chuyển từ định dạng cũ. */
   function migrateState(s, now = Date.now()) {
     s.srs_cards = isObj(s.srs_cards) ? s.srs_cards : {};
@@ -202,7 +240,13 @@
       if (!isObj(s.rel_cards[m])) s.rel_cards[m] = {};
     }
     if (s.srs_version === SRS_VERSION) return false;
+    if (!s.srs_version) migrateLegacyStages(s, now);
+    for (const cards of [s.srs_cards, s.rel_cards.synonym, s.rel_cards.antonym]) assignLevels(cards);
+    s.srs_version = SRS_VERSION;
+    return true;
+  }
 
+  function migrateLegacyStages(s, now) {
     migrateLists(s.reviews, s.review_meta && s.review_meta.items, vocabKey, s.srs_cards, now);
     const graduated = new Map();
     for (const [deckId, rec] of Object.entries(s.deck_progress || {})) {
@@ -240,13 +284,12 @@
     delete s.review_meta;
     delete s.rel_reviews;
     delete s.rel_review_meta;
-    s.srs_version = SRS_VERSION;
-    return true;
   }
 
   global.LexFSRS = {
     RATING,
     DEFAULT_RETENTION,
+    SRS_VERSION,
     retrievability,
     nextState,
     nextInterval,

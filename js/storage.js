@@ -315,8 +315,8 @@
         lastSavedAt: saved.exported_at || new Date().toISOString()
       });
     }
-    const needsUpgrade = Boolean(saved) && !saved.srs_version;
-    if (needsUpgrade && loadedFromIdb) {
+    const needsUpgrade = Boolean(saved) && saved.srs_version !== global.LexFSRS.SRS_VERSION;
+    if (needsUpgrade && !saved.srs_version && loadedFromIdb) {
       // Giữ nguyên bản dữ liệu 4 mốc cũ trước khi chuyển sang FSRS
       await idbSet(PRE_FSRS_BACKUP_KEY, cloneDeep(saved));
     }

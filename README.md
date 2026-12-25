@@ -2,7 +2,7 @@
 
 # ⚡ LexFlow Web
 
-**Ứng dụng học từ vựng phản xạ 3 bước, ôn tập ngắt quãng SRS, trắc nghiệm A/B/C/D và luyện đồng/trái nghĩa — 100% Thuần Web Offline.**
+**Ứng dụng học từ vựng phản xạ 4 bước, ôn tập ngắt quãng SRS, trắc nghiệm A/B/C/D và luyện đồng/trái nghĩa — 100% Thuần Web Offline.**
 
 ![HTML5](https://img.shields.io/badge/HTML5-CSS3-orange?style=flat-square)
 ![Vanilla JS](https://img.shields.io/badge/JavaScript-100%25%20Pure-yellow?style=flat-square)
@@ -48,20 +48,23 @@ cd LexFlow_Web_Clean
 
 ---
 
-## 📚 1. Tab Từ vựng — Lộ trình Phản xạ 3 bước & SRS
+## 📚 1. Tab Từ vựng — Lộ trình Phản xạ 4 bước & SRS
 
-### Lộ trình phản xạ 3 bước
+### Lộ trình phản xạ 4 bước
 1. **Bước 1 — Flashcard lật 3D:** Xem từ mới & ví dụ, bấm `Space` hoặc click thẻ để lật xem nghĩa tiếng Việt; bấm `R` để nghe phát âm tiếng Anh.
 2. **Bước 2 — Trắc nghiệm (Anh ➔ Việt):** Chọn 1 trong 4 đáp án bằng chuột hoặc phím `1`–`4`.
 3. **Bước 3 — Gõ phản xạ (Việt ➔ Anh):** Tự gõ từ tiếng Anh tương ứng để rèn phản xạ ghi nhớ chủ động.
+4. **Bước 4 — Nghe & gõ lại:** Nghe phát âm rồi gõ lại từ. **Phải qua bước 4 thì từ mới được xếp lịch:** từ mới chỉ vào mốc 30 phút khi gõ đúng; từ đang ôn mà sai ở bước 4 thì nằm yên ở mốc cũ, vẫn đến hạn để ôn lại.
 
-### Lịch ôn FSRS-6
-* Mỗi từ có lịch riêng, tính theo **độ bền trí nhớ** và **độ khó** bằng thuật toán [FSRS-6](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6) (cùng họ thuật toán với Anki).
-* Từ mới đến hạn ôn lần đầu sau **30 phút**. Nhớ thì giãn dần từ vài ngày đến tối đa 1 năm; quên thì ôn lại sau **10 phút**.
+Mỗi bước đều tự đọc từ một lần; riêng bước 3 đọc sau khi trả lời để không lộ đáp án. Phiên ôn SRS bỏ qua bước 1.
+
+### Lịch ôn SRS + FSRS-6
+* **Tới 7 ngày — SRS mốc cố định:** 30 phút ➔ 1 ngày ➔ 3 ngày ➔ 7 ngày. *Khó* thì giữ mốc, *Quên* thì ôn lại sau 10 phút và lùi một mốc.
+* **Trên 7 ngày — [FSRS-6](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6):** khoảng ôn tính theo **độ bền trí nhớ** và **độ khó** của từng từ, từ 8 ngày đến 1 năm. Quên mà khoảng ôn tụt xuống còn 7 ngày trở xuống thì từ quay về mốc SRS.
 * App tự chấm: đúng ngay = *Nhớ*, cần gợi ý hoặc sửa lỗi gõ = *Khó*, sai hoặc mở quá nửa số chữ cái = *Quên*.
 * Bấm **`Ôn tập ➔ Ôn hôm nay`** để ôn các từ đến hạn, 20 từ mỗi lượt, từ dễ quên nhất trước.
-* Chỉnh **Mức nhớ mục tiêu** (80–95%) trong **Cài đặt giao diện & Học**.
-* Dữ liệu 4 mốc cũ (30 phút / 1 / 3 / 7 ngày) được tự động chuyển sang FSRS, kể cả khi nạp file Log cũ.
+* Chỉnh **Mức nhớ mục tiêu** (80–95%) cho phần FSRS trong **Cài đặt giao diện & Học**.
+* Dữ liệu 4 mốc cũ (30 phút / 1 / 3 / 7 ngày) được tự động chuyển sang, giữ nguyên mốc và hạn ôn, kể cả khi nạp file Log cũ.
 
 ### Nghe & gõ lại
 * **`Ôn tập ➔ Nghe & gõ lại`**: nghe phát âm rồi gõ từ. `Ctrl + Space` nghe lại, `Tab` gợi ý chữ cái. Bài này không ảnh hưởng lịch ôn.
@@ -83,7 +86,7 @@ cd LexFlow_Web_Clean
 
 ## 🔗 3. Tab Đồng / Trái nghĩa (SRS & Mistakes riêng)
 
-Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựng: có lịch ôn FSRS riêng, Mistakes riêng, chọn mục tiêu số câu mỗi ngày riêng (`⚙️ N câu/ngày`) và **nhớ phiên đang học dở** (`⏯️ Tiếp tục học dở`).
+Hệ thống của tab này **tách biệt hoàn toàn** với phần Từ vựng: có lịch ôn SRS + FSRS riêng, Mistakes riêng, chọn mục tiêu số câu mỗi ngày riêng (`⚙️ N câu/ngày`) và **nhớ phiên đang học dở** (`⏯️ Tiếp tục học dở`).
 
 ### Chế độ `🟢 Đồng nghĩa (Synonyms)`
 * **File đầu vào:** Mỗi dòng là một nhóm các từ đồng nghĩa (xem [`samples/sample_synonyms.csv`](samples/sample_synonyms.csv)).
@@ -121,10 +124,10 @@ LexFlow_Web/
 ├── manifest.webmanifest, sw.js  # Cài như ứng dụng & mở offline (khi chạy qua http/https)
 ├── css/styles.css               # Giao diện đa theme, Flashcard 3D & Responsive
 ├── js/
-│   ├── fsrs.js                  # Thuật toán FSRS-6 + chuyển dữ liệu 4 mốc cũ
+│   ├── fsrs.js                  # Lịch SRS 7 ngày + FSRS-6, chuyển dữ liệu 4 mốc cũ
 │   ├── storage.js               # IndexedDB + Xuất/Nạp Log (.json)
 │   ├── parsers.js               # Đọc .csv, .xlsx/.xls, .apkg/.txt, đồng/trái nghĩa
-│   ├── srs.js                   # Lịch ôn, phiên học 3 bước, thống kê (Từ vựng + Đồng/Trái nghĩa)
+│   ├── srs.js                   # Lịch ôn, phiên học 4 bước, thống kê (Từ vựng + Đồng/Trái nghĩa)
 │   └── app.js                   # Điều khiển giao diện, phím tắt, âm thanh & cá nhân hóa
 ├── libs/                        # Thư viện JS chạy 100% offline (JSZip, fzstd, sql.js, SheetJS)
 ├── data/
